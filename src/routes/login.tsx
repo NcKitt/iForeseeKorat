@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DisclaimerBlock } from "@/components/foresee/primitives";
+import { DemoButton } from "@/components/foresee/DemoButton";
 import { supabase } from "@/integrations/supabase/client";
 
 const title = "เข้าสู่ระบบ — iForesee KORAT";
@@ -103,6 +104,17 @@ function LoginPage() {
               การจำกัดอุปกรณ์ การจำกัดเซสชัน และการยืนยันหลายปัจจัยจะเปิดใช้งานในเฟสถัดไป
             </p>
           </form>
+
+          <div className="my-5 flex items-center gap-3" aria-hidden>
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-xs text-muted-foreground">หรือ</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <DemoButton className="w-full" />
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            เข้าชมระบบทันทีด้วยบัญชีทดลอง (สิทธิ์อ่านระดับสูงสุด) ไม่ต้องกรอกข้อมูล
+          </p>
         </div>
 
         <div className="mt-5">

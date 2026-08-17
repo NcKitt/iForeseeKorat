@@ -10,6 +10,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DisclaimerBlock } from "@/components/foresee/primitives";
+import { DemoButton } from "@/components/foresee/DemoButton";
 import { SHORT_DISCLAIMER, TAGLINE, editionSlots, sectors, tiers } from "@/lib/foresee-data";
 
 const title = "iForesee KORAT — ข่าวกรองจังหวัดนครราชสีมาเพื่อการตัดสินใจ";
@@ -87,10 +88,11 @@ function Landing() {
               เพื่อสนับสนุนการตัดสินใจของผู้ใช้ ระบบนี้ไม่ใช่ระบบสั่งการ ไม่ใช่ระบบอนุมัติ
               และไม่ใช่ระบบกำหนดนโยบายโดยอัตโนมัติ
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" variant="secondary">
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <DemoButton size="lg" variant="secondary" label="ทดลองใช้งานทันที — ระดับสูงสุด" />
+              <Button asChild size="lg" variant="outline" className="border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
                 <Link to="/login">
-                  เข้าสู่ระบบเพื่อเริ่มใช้งาน
+                  เข้าสู่ระบบด้วยบัญชี
                   <ArrowRight className="ml-1.5 h-4 w-4" />
                 </Link>
               </Button>
