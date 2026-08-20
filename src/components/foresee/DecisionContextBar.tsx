@@ -1,0 +1,273 @@
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, MapPin, SlidersHorizontal, UserRound } from "lucide-react";
+import { usePreferences } from "@/components/foresee/PreferenceOnboarding";
+import { sectors } from "@/lib/foresee-data";
+import {
+  AUDIENCE_ROLES,
+  KORAT_DISTRICTS,
+  MAX_PREFERRED_SECTORS,
+  emptyPreferences,
+  savePreferences,
+  type UserPreferences,
+} from "@/lib/preferences";
+
+const validSlugs = sectors.map((s) => s.slug);
+
+function sameDraft(a: UserPreferences, b: UserPreferences) {
+  return (
+    a.audienceRole === b.audienceRole &&
+    a.preferredDistrict === b.preferredDistrict &&
+    a.preferredSectors.length === b.preferredSectors.length &&
+    a.preferredSectors.every((s) => b.preferredSectors.includes(s))
+  );
+}
+
+/**
+ * แถบบริบทการตัดสินใจ (sticky) — แก้ไขแบบร่างแล้วกด “ใช้ตัวกรองนี้” เพียงครั้งเดียว
+ * การตั้งค่านี้ใช้จัดลำดับและกรองเนื้อหาที่แสดงเท่านั้น ไม่เปลี่ยนสิทธิ์การเข้าถึงข้อมูลใด ๆ
+ */
+export function DecisionContextBar() {
+  const { data, isLoading } = usePreferences();
+  // data === undefined หมายถึงยังโหลดไม่เสร็จ ส่วน null คือโหลดแล้วแต่ยังไม่เคยตั้งค่า
+  const resolved = data !== undefined;
+  const applied = data ?? emptyPreferences;
+  const queryClient = useQueryClient();
+
+  const [draft, setDraft] = useState<UserPreferences>(emptyPreferences);
+  const [initialized, setInitialized] = useState(false);
+  const initializedRef = useRef(false);
+  const dirtyRef = useRef(false);
+  const [justApplied, setJustApplied] = useState(false);
+
+  // ครั้งแรกที่ข้อมูลจริงมาถึง ให้คัดลอกเข้าร่างเสมอหนึ่งครั้ง จากนั้นจึงไม่ทับร่างที่ผู้ใช้กำลังแก้อยู่
+  useEffect(() => {
+    if (!resolved) return;
+    if (!initializedRef.current) {
+      initializedRef.current = true;
+      dirtyRef.current = false;
+      setInitialized(true);
+      setDraft(applied);
+      return;
+    }
+    if (!dirtyRef.current) setDraft(applied);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolved, applied.audienceRole, applied.preferredDistrict, applied.preferredSectors.join(",")]);
+
+  const ready = resolved && initialized && !isLoading;
+  const dirty = ready && !sameDraft(draft, applied);
+  dirtyRef.current = dirty;
+
+  const mutation = useMutation({
+    mutationFn: (next: UserPreferences) => savePreferences(next, validSlugs),
+    onSuccess: async (saved) => {
+      // อัปเดตแคชด้วยค่าที่บันทึกจริงก่อน เพื่อไม่ให้เกิดสถานะ “ยังไม่ได้ใช้” กะพริบ
+      queryClient.setQueryData(["user-preferences"], saved);
+      setDraft(saved);
+      dirtyRef.current = false;
+      setJustApplied(true);
+      await queryClient.invalidateQueries({ queryKey: ["user-preferences"] });
+    },
+  });
+
+  const apply = () => {
+    if (!dirty || mutation.isPending) return;
+    setJustApplied(false);
+    mutation.mutate({ ...draft, onboardingCompleted: true });
+  };
+
+  const cancel = () => {
+    dirtyRef.current = false;
+    setDraft(applied);
+    mutation.reset();
+  };
+
+  const roleLabel =
+    AUDIENCE_ROLES.find((r) => r.id === draft.audienceRole)?.label ?? "ยังไม่ได้เลือกบทบาท";
+  const districtLabel = draft.preferredDistrict ?? "ทั้งจังหวัด";
+  const chosen = draft.preferredSectors.slice(0, MAX_PREFERRED_SECTORS);
+  const full = chosen.length >= MAX_PREFERRED_SECTORS;
+
+  const toggleSector = (slug: string) => {
+    const has = chosen.includes(slug);
+    if (has) {
+      setDraft({ ...draft, preferredSectors: chosen.filter((s) => s !== slug) });
+      return;
+    }
+    if (full) return;
+    setDraft({ ...draft, preferredSectors: [...chosen, slug] });
+  };
+
+  const buttonLabel = !ready
+    ? "กำลังโหลด…"
+    : mutation.isPending
+    ? "กำลังใช้…"
+    : dirty
+      ? "ใช้ตัวกรองนี้"
+      : "ใช้ตัวกรองแล้ว";
+
+  return (
+    <section
+      aria-label="บริบทการอ่าน"
+      className="border-b border-border bg-[color-mix(in_oklab,var(--color-primary)_5%,var(--color-background))]"
+    >
+      <form
+        className="mx-auto max-w-7xl px-4 py-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply();
+        }}
+      >
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:gap-4">
+          <div className="min-w-0 lg:max-w-sm lg:flex-1">
+            <label
+              htmlFor="context-role"
+              className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
+            >
+              <UserRound className="h-3.5 w-3.5" aria-hidden />
+              กำลังดูในมุม: <span className="truncate text-foreground">{roleLabel}</span>
+            </label>
+            <select
+              id="context-role"
+              disabled={!ready}
+              className="mt-0.5 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              value={draft.audienceRole ?? ""}
+              onChange={(e) =>
+                setDraft({ ...draft, audienceRole: (e.target.value || null) as never })
+              }
+            >
+              <option value="">— เลือกบทบาทของคุณ —</option>
+              {AUDIENCE_ROLES.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-0 sm:w-64 lg:w-48">
+            <label
+              htmlFor="context-district"
+              className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
+            >
+              <MapPin className="h-3.5 w-3.5" aria-hidden />
+              พื้นที่: <span className="truncate text-foreground">{districtLabel}</span>
+            </label>
+            <select
+              id="context-district"
+              disabled={!ready}
+              className="mt-0.5 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              value={draft.preferredDistrict ?? ""}
+              onChange={(e) => setDraft({ ...draft, preferredDistrict: e.target.value || null })}
+            >
+              <option value="">ทั้งจังหวัด</option>
+              {KORAT_DISTRICTS.filter((d) => d !== "ทั้งจังหวัด").map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <details className="group min-w-0 lg:relative lg:w-auto lg:shrink-0">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-teal">
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+              {ready ? `ปรับความสนใจ (${chosen.length}/${MAX_PREFERRED_SECTORS})` : "กำลังโหลดการตั้งค่า…"}
+            </summary>
+            <div className="mt-2 rounded-md border border-border bg-card p-3 lg:absolute lg:right-0 lg:z-40 lg:w-[32rem] lg:shadow-lg">
+              <div className="flex flex-wrap gap-2">
+                {sectors.map((s) => {
+                  const active = chosen.includes(s.slug);
+                  const disabled = !active && full;
+                  return (
+                    <button
+                      key={s.slug}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={disabled || !ready}
+                      onClick={() => toggleSector(s.slug)}
+                      className={`min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-teal bg-teal text-teal-foreground"
+                          : disabled
+                            ? "cursor-not-allowed border-border text-muted-foreground opacity-60"
+                            : "border-border bg-card text-foreground hover:border-teal"
+                      }`}
+                    >
+                      {s.short ?? s.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                เลือกได้สูงสุด {MAX_PREFERRED_SECTORS} ด้าน · ต้องกด “ใช้ตัวกรองนี้” จึงจะมีผล
+              </p>
+
+              <div className="mt-3 rounded-md border border-border bg-page p-3 text-xs leading-relaxed text-foreground">
+                <p className="font-bold">ตัวกรองนี้มีผลอย่างไร</p>
+                <ul className="mt-1 list-disc space-y-1 pl-4">
+                  <li>
+                    <span className="font-semibold">บทบาท:</span> จัดลำดับสัญญาณ คำถามตัดสินใจ
+                    และทางลัดให้เหมาะกับงานของคุณ โดยใช้เป็นเกณฑ์รองจากสถานะความเร่งด่วน
+                  </li>
+                  <li>
+                    <span className="font-semibold">พื้นที่:</span>{" "}
+                    ตั้งค่าและเน้นอำเภอที่เลือกในหน้าวิเคราะห์เชิงยุทธศาสตร์และภาพข้อมูลรายอำเภอที่ยืนยันแล้ว
+                    ส่วนเรื่องระดับจังหวัดหรือระดับประเทศยังแสดงตามปกติเมื่อไม่มีข้อมูลระบุอำเภอ
+                  </li>
+                  <li>
+                    <span className="font-semibold">โดเมน:</span> กรองรายการเรื่องใน “หน้าหนึ่ง”
+                    ของฉบับปัจจุบันและสัญญาณตามโดเมนที่เลือก ทั้งนี้สัญญาณสถานะเร่งด่วนของฉบับล่าสุด
+                    อาจยังแสดงอยู่แม้อยู่นอกโดเมนที่เลือก เพื่อไม่ให้พลาดคำเตือนสำคัญ
+                    (ระบบไม่ได้ระบุว่าเป็นการเตือนครอบคลุมทั้งจังหวัด เว้นแต่มีข้อมูลกำกับ)
+                  </li>
+                  <li>
+                    แหล่งข้อมูล วิธีวิเคราะห์ คลังฉบับย้อนหลัง และทะเบียนหลักฐาน
+                    ยังคงแสดงครบถ้วนโดยไม่ถูกกรอง เพื่อความโปร่งใส
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </details>
+
+          <div className="flex min-w-0 flex-wrap items-center gap-2 lg:ml-auto lg:shrink-0">
+            <button
+              type="submit"
+              disabled={!dirty || mutation.isPending}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-bold transition-colors ${
+                dirty && !mutation.isPending
+                  ? "bg-primary text-primary-foreground hover:opacity-90"
+                  : "cursor-not-allowed border border-border bg-card text-muted-foreground"
+              }`}
+            >
+              {!dirty && !mutation.isPending && <Check className="h-4 w-4" aria-hidden />}
+              {buttonLabel}
+            </button>
+            {dirty && (
+              <button
+                type="button"
+                onClick={cancel}
+                className="min-h-11 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-foreground"
+              >
+                ยกเลิกการเปลี่ยนแปลง
+              </button>
+            )}
+            <span aria-live="polite" className="contents">
+              {mutation.isError ? (
+                <span className="text-xs font-semibold text-risk">
+                  ใช้ตัวกรองไม่สำเร็จ กรุณากดลองใหม่อีกครั้ง
+                </span>
+              ) : dirty ? (
+                <span className="rounded-sm bg-amber-bg px-1.5 py-0.5 text-xs font-semibold text-amber">
+                  มีการเปลี่ยนแปลงที่ยังไม่ได้ใช้
+                </span>
+              ) : justApplied ? (
+                <span className="text-xs font-semibold text-teal">ใช้ตัวกรองแล้ว</span>
+              ) : null}
+            </span>
+          </div>
+        </div>
+      </form>
+    </section>
+  );
+}

@@ -200,7 +200,7 @@ export function PreferenceOnboarding() {
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             เลือกบทบาทและโดเมนที่สนใจสูงสุด 3 ด้าน เพื่อจัดลำดับเนื้อหาให้เหมาะกับคุณ
-            การตั้งค่านี้ไม่เปลี่ยนสิทธิ์การเข้าถึงเนื้อหา และแก้ไขได้ทุกเมื่อที่หน้าบัญชีของฉัน
+            การตั้งค่านี้ใช้จัดลำดับเนื้อหาที่แสดงเท่านั้น และแก้ไขได้ทุกเมื่อที่หน้า “สรุปสำหรับฉัน”
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" className="min-h-11" onClick={() => setOpen((v) => !v)}>

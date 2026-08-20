@@ -4,15 +4,17 @@ import { fetchDataStatus, fetchSectors } from "@/lib/stories";
 
 import {
   DetailsDisclosure,
-  DisclaimerBlock,
   PageHeader,
   SectionHeading,
 } from "@/components/foresee/primitives";
 import { StoryFeed } from "@/components/foresee/StoryFeed";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { DataStatusPanel } from "@/components/foresee/DataStatusPanel";
+import { DecisionStrip } from "@/components/foresee/DecisionStrip";
 import { LiveDashboardVisuals } from "@/components/foresee/LiveDashboardVisuals";
-import { PreferenceOnboarding } from "@/components/foresee/PreferenceOnboarding";
+import { DistrictSituationSection } from "@/components/foresee/VerifiedVisualSections";
+import { RoleDecisionBrief } from "@/components/foresee/RoleDecisionBrief";
+import { AppliedScopeSummary } from "@/components/foresee/AppliedScopeSummary";
 
 const title = "หน้าหลักผู้บริหาร — iForesee KORAT";
 const description =
@@ -46,19 +48,20 @@ function AppHome() {
     <>
       <PageHeader
         title="ภาพรวมจังหวัดนครราชสีมา"
-        description="อ่าน 10 วินาทีเพื่อทราบสถานะ อ่าน 1 นาทีเพื่อเข้าใจการเปลี่ยนแปลงและผลกระทบ แล้วจึงกางรายละเอียดหลักฐานและวิธีการ"
+        description="อ่านสามช่องด้านล่างภายใน 10 วินาที เพื่อทราบว่าอะไรสำคัญตอนนี้ ใครหรือพื้นที่ใดได้รับผล และควรตรวจอะไรต่อ"
       />
 
-      <PreferenceOnboarding />
+      <AppliedScopeSummary />
 
       {!isLoading && !hasEdition ? (
-        <NoVerifiedData note="ยังไม่มีฉบับที่เผยแพร่และผ่านการตรวจสอบในระบบ หน้านี้จะแสดงเนื้อหาเมื่อมีฉบับจริงที่ตรวจทานแล้วเท่านั้น" />
+        <NoVerifiedData note="ยังไม่มีฉบับที่เผยแพร่แล้วในระบบ หน้านี้จะแสดงเนื้อหาเมื่อมีฉบับจริงที่เผยแพร่แล้วและผ่านเกณฑ์ตรวจสอบของระบบเท่านั้น" />
       ) : (
         <>
-          {/* 1. สถานะข้อมูลจริง: อัปเดตล่าสุด รอบปัจจุบัน จำนวนเรื่อง/แหล่งข้อมูล และรอบถัดไป */}
+          {/* มุมมองแรก: สถานะข้อมูล + แถบตัดสินใจ 3 ช่องตามบทบาท */}
           <DataStatusPanel />
+          <DecisionStrip />
 
-          {/* 2. หน้าหนึ่ง: เรื่องเด่นจากฉบับจริงล่าสุด */}
+          {/* รายละเอียดถัดไป: หน้าหนึ่งเต็ม */}
           <section>
             <SectionHeading
               step={1}
@@ -71,74 +74,80 @@ function AppHome() {
           <section>
             <SectionHeading
               step={2}
-              title="ภาพรวมฉบับล่าสุดเป็นตัวเลขและกราฟ"
-              description="ทุกกราฟในส่วนนี้คำนวณจากเรื่องที่เผยแพร่จริงและสิทธิ์การเข้าถึงของคุณ ไม่มีค่าจำลองปะปน"
+              title="สรุปตามบทบาทของคุณ"
+              description="คำถามสำคัญ ข้อมูลที่พร้อมใช้ สิ่งที่ยังขาด และทางลัดที่เกี่ยวข้อง"
             />
-            <LiveDashboardVisuals />
+            <RoleDecisionBrief variant="compact" />
           </section>
 
           <section>
-            <SectionHeading step={3} title="รอบการอัปเดตประจำวัน (เวลาไทย)" />
-            <div className="surface-panel p-5">
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {EDITION_SLOTS.map((e) => (
-                  <li key={e.time} className="rounded-md border border-border p-3">
-                    <p className="text-sm font-bold text-foreground">{e.time} น.</p>
-                    <p className="mt-0.5 text-sm text-foreground">{e.name}</p>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-xs text-muted-foreground">
-                ฉบับล่าสุดในระบบ: {status?.editionName ?? "—"} · รอบ {status?.slot ?? "—"} น.
-              </p>
-            </div>
-          </section>
+            <SectionHeading
+              step={3}
+              title="รายละเอียดเพิ่มเติม (เปิดเมื่อต้องการ)"
+              description="ภาพรวมเชิงตัวเลข สถานการณ์รายอำเภอ รอบการอัปเดต และรายการด้านทั้งหมด"
+            />
+            <div className="space-y-3">
+              <DetailsDisclosure summary="ภาพรวมฉบับล่าสุดเป็นตัวเลขและกราฟ">
+                <LiveDashboardVisuals />
+              </DetailsDisclosure>
 
-          <section>
-            <SectionHeading step={4} title="ภาพรวมรายด้านของจังหวัด" />
-            <DetailsDisclosure summary="เปิดดูรายการด้านทั้งหมด">
-              {(sectors ?? []).length === 0 ? (
-                <NoVerifiedData note="ยังไม่พบทะเบียนด้านในฐานข้อมูล" />
-              ) : (
-                <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {(sectors ?? []).map((s) => (
-                    <li key={s.slug}>
-                      <Link
-                        to="/app/sectors/$slug"
-                        params={{ slug: s.slug }}
-                        className="surface-panel block h-full p-4 transition-colors hover:border-teal"
-                      >
-                        <p className="text-xs font-semibold text-muted-foreground">ด้านที่ {s.sortOrder}</p>
-                        <p className="mt-1 font-bold text-foreground">{s.name}</p>
-                      </Link>
+              <DetailsDisclosure summary="สถานการณ์รายอำเภอ (ค่าที่ยืนยันแล้วเท่านั้น)">
+                <DistrictSituationSection />
+              </DetailsDisclosure>
+
+              <DetailsDisclosure summary="รอบการอัปเดตประจำวัน (เวลาไทย)">
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {EDITION_SLOTS.map((e) => (
+                    <li key={e.time} className="rounded-md border border-border p-3">
+                      <p className="text-sm font-bold text-foreground">{e.time} น.</p>
+                      <p className="mt-0.5 text-sm text-foreground">{e.name}</p>
                     </li>
                   ))}
                 </ul>
-              )}
-            </DetailsDisclosure>
-          </section>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  ฉบับล่าสุดในระบบ: {status?.editionName ?? "—"} · รอบ {status?.slot ?? "—"} น.
+                </p>
+              </DetailsDisclosure>
 
-          <section>
-            <SectionHeading step={5} title="แหล่งข้อมูลและวิธีการ" />
-            <div className="surface-panel flex flex-wrap gap-3 p-5">
-              <Link
-                to="/app/sources"
-                className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground hover:border-teal"
-              >
-                ทะเบียนแหล่งข้อมูล
-              </Link>
-              <Link
-                to="/app/methods"
-                className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground hover:border-teal"
-              >
-                วิธีวิเคราะห์ (Method Cards)
-              </Link>
+              <DetailsDisclosure summary="ภาพรวมรายด้านของจังหวัด (14 ด้าน)">
+                {(sectors ?? []).length === 0 ? (
+                  <NoVerifiedData note="ยังไม่พบทะเบียนด้านในฐานข้อมูล" />
+                ) : (
+                  <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {(sectors ?? []).map((s) => (
+                      <li key={s.slug}>
+                        <Link
+                          to="/app/sectors/$slug"
+                          params={{ slug: s.slug }}
+                          className="surface-panel block h-full p-4 transition-colors hover:border-teal"
+                        >
+                          <p className="text-xs font-semibold text-muted-foreground">ด้านที่ {s.sortOrder}</p>
+                          <p className="mt-1 font-bold text-foreground">{s.name}</p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </DetailsDisclosure>
             </div>
           </section>
+
+          <nav aria-label="ความโปร่งใส" className="flex flex-wrap gap-3">
+            <Link
+              to="/app/sources"
+              className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground hover:border-teal"
+            >
+              ทะเบียนแหล่งข้อมูล
+            </Link>
+            <Link
+              to="/app/methods"
+              className="rounded-md border border-border px-4 py-2 text-sm font-semibold text-foreground hover:border-teal"
+            >
+              วิธีวิเคราะห์ (Method Cards)
+            </Link>
+          </nav>
         </>
       )}
-
-      <DisclaimerBlock variant="full" />
     </>
   );
 }

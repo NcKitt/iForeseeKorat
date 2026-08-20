@@ -1,9 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock, Database, FileText } from "lucide-react";
-import { fetchDataStatus } from "@/lib/stories";
+import { CheckCircle2, Clock, Database, FileText, Info, ScanSearch } from "lucide-react";
+import { fetchDataStatus, fetchPipelineStatus } from "@/lib/stories";
 
-/** ป้ายกำกับที่มาของข้อมูล: สาธิต หรือ Pilot ที่ตรวจสอบแล้ว */
-export function DataOriginBadge({ isDemo, className = "" }: { isDemo: boolean; className?: string }) {
+/** ป้ายกำกับที่มาของข้อมูล: จริงที่ตรวจสอบแล้ว / สาธิต / ยืนยันไม่ได้ */
+export function DataOriginBadge({
+  isDemo,
+  className = "",
+}: {
+  isDemo: boolean | undefined;
+  className?: string;
+}) {
+  if (isDemo === undefined) {
+    return (
+      <span
+        className={`inline-flex items-center rounded-sm border border-border bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground ${className}`}
+      >
+        ไม่สามารถยืนยันสถานะข้อมูล
+      </span>
+    );
+  }
   return isDemo ? (
     <span
       className={`inline-flex items-center rounded-sm border border-amber/30 bg-amber-bg px-2 py-0.5 text-[11px] font-semibold text-amber ${className}`}
@@ -21,7 +36,7 @@ export function DataOriginBadge({ isDemo, className = "" }: { isDemo: boolean; c
 }
 
 function formatThai(iso: string | null) {
-  if (!iso) return "ยังไม่มีการอัปเดต";
+  if (!iso) return "ยังไม่มีข้อมูลเวลา";
   return new Date(iso).toLocaleString("th-TH", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -42,38 +57,83 @@ function formatThaiDate(date: string | null) {
   });
 }
 
+const RUN_STATUS_TH: Record<string, string> = {
+  published: "เผยแพร่ฉบับใหม่",
+  no_change: "ตรวจแล้ว ไม่พบสาระสำคัญใหม่",
+  failed: "รอบตรวจมีปัญหา",
+};
 
-/** ป้ายกำกับที่มาของข้อมูลจริงจากฐานข้อมูล (ไม่แสดงป้ายสาธิตแบบไม่มีเงื่อนไข) */
+function runStatusLabel(status: string | undefined) {
+  if (!status) return "ไม่ได้บันทึกในรอบนี้";
+  return RUN_STATUS_TH[status] ?? status;
+}
+
+/** ป้ายกำกับที่มาของข้อมูลจริงจากฐานข้อมูล (ไม่แสดงป้ายสาธิตเมื่ออ่านสถานะไม่ได้) */
 export function LiveOriginBadge({ className = "" }: { className?: string }) {
-  const { data, isLoading } = useQuery({ queryKey: ["data-status"], queryFn: fetchDataStatus });
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["data-status"],
+    queryFn: fetchDataStatus,
+  });
   if (isLoading) return null;
-  return <DataOriginBadge isDemo={data?.isDemo !== false} className={className} />;
+  if (isError || !data) return <DataOriginBadge isDemo={undefined} className={className} />;
+  return <DataOriginBadge isDemo={data.isDemo === true} className={className} />;
 }
 
 export function DataStatusPanel() {
-  const { data, isLoading } = useQuery({ queryKey: ["data-status"], queryFn: fetchDataStatus });
-  const isDemo = data?.isDemo !== false;
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["data-status"],
+    queryFn: fetchDataStatus,
+  });
+  const { data: run, isLoading: runLoading } = useQuery({
+    queryKey: ["pipeline-status"],
+    queryFn: fetchPipelineStatus,
+  });
+  const originState: boolean | undefined = isError || !data ? undefined : data.isDemo === true;
+
+  // ฉบับเก่ากว่าวันที่ตรวจล่าสุด และรอบล่าสุดไม่พบสาระสำคัญใหม่
+  const heldEdition =
+    run?.status === "no_change" &&
+    Boolean(data?.editionDate) &&
+    Boolean(run?.runDate) &&
+    String(data?.editionDate) < String(run?.runDate);
 
   const metrics = [
     {
+      icon: ScanSearch,
+      label: "ระบบตรวจล่าสุด",
+      value: runLoading ? "…" : runStatusLabel(run?.status),
+      note: run
+        ? `รอบ ${run.slot} น. ประจำวันที่ ${formatThaiDate(run.runDate) ?? run.runDate} · เสร็จเมื่อ ${formatThai(run.finishedAt)}`
+        : "ยังไม่มีบันทึกรอบตรวจ",
+      tint: "section-tint",
+    },
+    {
       icon: FileText,
-      label: "รอบปัจจุบัน",
-      value: isLoading ? "…" : data?.slot ? `${data.slot} น.` : "—",
-      note: data?.editionDate ? `ประจำวันที่ ${formatThaiDate(data.editionDate)}` : "เวลาประเทศไทย",
+      label: "ฉบับเผยแพร่ล่าสุด",
+      value: isLoading
+        ? "…"
+        : data?.editionDate
+          ? `${formatThaiDate(data.editionDate)} · ${data.slot ?? "—"} น.`
+          : "ยังไม่มีฉบับเผยแพร่",
+      note: isLoading
+        ? "กำลังโหลด"
+        : `เผยแพร่เมื่อ ${formatThai(data?.editionPublishedAt ?? null)}`,
       tint: "section-tint",
     },
     {
       icon: Database,
       label: "เรื่อง / แหล่งข้อมูล",
       value: isLoading ? "…" : `${data?.reportCount ?? 0} / ${data?.sourceCount ?? 0}`,
-      note: "เผยแพร่ในรอบนี้ / ในทะเบียน",
+      note: "เรื่องในฉบับล่าสุด / แหล่งข้อมูลในทะเบียน",
       tint: "section-tint",
     },
     {
       icon: Clock,
-      label: "รอบถัดไป",
-      value: isLoading ? "…" : `${data?.nextSlot ?? "06:00"} น.`,
-      note: "อัปเดตวันละ 2 รอบ (06:00 และ 16:00 น.)",
+      label: "รอบตรวจถัดไป",
+      value: isLoading
+        ? "…"
+        : `${formatThaiDate(data?.nextRunDate ?? null) ?? "—"} · ${data?.nextSlot ?? "06:00"} น.`,
+      note: "ระบบตรวจวันละ 2 รอบ (06:00 และ 16:00 น. เวลาไทย)",
       tint: "section-tint-teal",
     },
   ];
@@ -86,15 +146,17 @@ export function DataStatusPanel() {
       <div className="flex flex-col gap-3 lg:flex-row">
         <div className="flex min-w-0 shrink-0 flex-col justify-center gap-1.5 bg-primary px-4 py-3 text-primary-foreground lg:w-72">
           <div className="flex flex-wrap items-center gap-2">
-            {!isLoading && <DataOriginBadge isDemo={isDemo} />}
+            {!isLoading && <DataOriginBadge isDemo={originState} />}
           </div>
-          <p className="text-xs font-semibold text-primary-foreground">อัปเดตล่าสุด</p>
-          <p className="text-sm font-bold text-primary-foreground">
-            {isLoading ? "…" : formatThai(data?.lastUpdated ?? null)}
+          <p className="text-xs font-semibold text-primary-foreground">ฉบับที่กำลังแสดงอยู่</p>
+          <p className="text-sm font-bold text-primary-foreground">{data?.editionName ?? "—"}</p>
+          <p className="text-xs text-primary-foreground">
+            {data?.editionDate
+              ? `${formatThaiDate(data.editionDate)} · รอบ ${data.slot ?? "—"} น.`
+              : "ยังไม่มีฉบับเผยแพร่"}
           </p>
-          <p className="text-xs text-primary-foreground">{data?.editionName ?? "—"}</p>
         </div>
-        <dl className="grid min-w-0 flex-1 gap-2 p-3 sm:grid-cols-3">
+        <dl className="grid min-w-0 flex-1 gap-2 p-3 sm:grid-cols-2 xl:grid-cols-4">
           {metrics.map((m) => (
             <div key={m.label} className={`min-w-0 p-3 ${m.tint}`}>
               <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -107,7 +169,23 @@ export function DataStatusPanel() {
           ))}
         </dl>
       </div>
+
+      {heldEdition && (
+        <p className="flex gap-2 border-t border-border bg-muted/40 px-4 py-3 text-sm text-foreground">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+          <span>
+            ระบบตรวจรอบล่าสุดแล้ว แต่คงฉบับเดิมเพราะไม่พบข้อมูลใหม่ที่ผ่านเกณฑ์ ฉบับที่แสดงจึงยังเป็นวันที่{" "}
+            {formatThaiDate(data?.editionDate ?? null)} รอบ {data?.slot ?? "—"} น.
+          </span>
+        </p>
+      )}
+
+      {run && run.warningCount > 0 && (
+        <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
+          รอบตรวจนี้บันทึกข้อสังเกตเชิงคุณภาพ {run.warningCount} รายการ (เช่น แหล่งข้อมูลที่ยังไม่อัปเดต)
+          ไม่ใช่ข้อผิดพลาดของเนื้อหาที่เผยแพร่
+        </p>
+      )}
     </section>
   );
 }
-

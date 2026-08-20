@@ -1,0 +1,2 @@
+REVOKE ALL PRIVILEGES ON TABLE public.districts, public.indicators, public.indicator_observations FROM anon;
+GRANT SELECT ON TABLE public.districts, public.indicators, public.indicator_observations TO anon;

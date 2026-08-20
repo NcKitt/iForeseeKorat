@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
+import { AiDisclaimerFooter } from "@/components/foresee/AiDisclaimerFooter";
 import { DemoTierProvider } from "@/lib/demo-tier";
 import { SessionProvider } from "@/lib/session";
 
@@ -82,8 +83,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "iForesee KORAT" },
       { name: "description", content: "ระบบพยากรณ์ข้อมูลเชิงนโยบาย จังหวัดนครราชสีมา" },
+      { name: "theme-color", content: "#0f2030" },
       { property: "og:type", content: "website" },
+      { property: "og:title", content: "iForesee KORAT" },
+      { property: "og:description", content: "ระบบพยากรณ์ข้อมูลเชิงนโยบาย จังหวัดนครราชสีมา" },
+      { property: "og:image", content: "/og-image.png" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "/og-image.png" },
     ],
     links: [
       {
@@ -97,6 +103,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: "https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap",
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
 
@@ -127,8 +134,13 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <DemoTierProvider>
-          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <Outlet />
+          <div className="flex min-h-dvh flex-col">
+            <div className="min-w-0 flex-1">
+              {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+              <Outlet />
+            </div>
+            <AiDisclaimerFooter />
+          </div>
         </DemoTierProvider>
       </SessionProvider>
     </QueryClientProvider>

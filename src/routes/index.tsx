@@ -10,8 +10,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DisclaimerBlock } from "@/components/foresee/primitives";
-import { DemoButton } from "@/components/foresee/DemoButton";
 import { SHORT_DISCLAIMER, TAGLINE, editionSlots, sectors, tiers } from "@/lib/foresee-data";
+import { OPEN_PILOT_LABELS } from "@/lib/open-pilot";
 
 const title = "iForesee KORAT — ข่าวกรองจังหวัดนครราชสีมาเพื่อการตัดสินใจ";
 const description =
@@ -67,7 +67,7 @@ function Landing() {
             <span className="text-sm font-medium text-teal">KORAT</span>
           </div>
           <Button asChild size="sm">
-            <Link to="/login">เข้าสู่ระบบ</Link>
+            <Link to="/app">{OPEN_PILOT_LABELS.cta}</Link>
           </Button>
         </div>
       </header>
@@ -76,23 +76,25 @@ function Landing() {
         <section className="border-b border-border bg-primary text-primary-foreground">
           <div className="mx-auto max-w-6xl px-5 py-16 md:py-20">
             <Badge className="bg-primary-foreground/15 text-primary-foreground">
-              Pilot 14 วัน — ระบบทดลองใช้งานจริง
+              {OPEN_PILOT_LABELS.banner}
             </Badge>
             <h1 className="mt-5 max-w-3xl text-3xl font-bold leading-snug md:text-4xl">
               ข่าวกรองจังหวัดนครราชสีมา สำหรับผู้ที่ต้องตัดสินใจบนหลักฐาน
             </h1>
             <p className="mt-4 max-w-2xl text-lg text-primary-foreground/85">{TAGLINE}</p>
+            <p className="mt-3 max-w-2xl text-sm font-medium text-primary-foreground">
+              {OPEN_PILOT_LABELS.landingNote}
+            </p>
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-primary-foreground/75">
-              iForesee KORAT รวบรวมหลักฐานที่ผ่านการอนุมัติ อธิบายการเปลี่ยนแปลงและผลกระทบ
+              iForesee KORAT รวบรวมหลักฐานจากแหล่งที่ระบุและผ่านเกณฑ์ตรวจสอบของระบบ อธิบายการเปลี่ยนแปลงและผลกระทบ
               พร้อมการคาดการณ์ ฉากทัศน์ และข้อเสนอแนะอย่างโปร่งใส
               เพื่อสนับสนุนการตัดสินใจของผู้ใช้ ระบบนี้ไม่ใช่ระบบสั่งการ ไม่ใช่ระบบอนุมัติ
               และไม่ใช่ระบบกำหนดนโยบายโดยอัตโนมัติ
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <DemoButton size="lg" variant="secondary" label="ทดลองใช้งานทันที — ระดับสูงสุด" />
-              <Button asChild size="lg" variant="outline" className="border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
-                <Link to="/login">
-                  เข้าสู่ระบบด้วยบัญชี
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button asChild size="lg" variant="secondary">
+                <Link to="/app">
+                  {OPEN_PILOT_LABELS.cta}
                   <ArrowRight className="ml-1.5 h-4 w-4" />
                 </Link>
               </Button>
@@ -164,8 +166,8 @@ function Landing() {
           <div className="mx-auto max-w-6xl px-5 py-14">
             <h2 className="text-xl font-semibold text-foreground">เปรียบเทียบระดับสมาชิก</h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              บุคคลใดก็ได้สามารถสมัครสมาชิกระดับใดก็ได้ ไม่จำกัดอาชีพหรือหน่วยงานต้นสังกัด
-              ผู้ใช้ทุกระดับเป็นผู้อ่านข้อมูลเท่านั้น
+              ระยะเริ่มต้นนี้เปิดให้อ่านครบทุกระดับโดยไม่ต้องสมัครสมาชิกและไม่ต้องเข้าสู่ระบบ
+              ผู้อ่านทุกคนเป็นสิทธิ์อ่านอย่างเดียว
             </p>
             <div className="mt-6 grid gap-5 lg:grid-cols-3">
               {tiers.map((t) => (
@@ -181,7 +183,7 @@ function Landing() {
                       <Badge className="bg-teal text-teal-foreground">ระดับสูงสุด</Badge>
                     )}
                   </div>
-                  <p className="mt-1 text-sm font-medium text-amber">{t.price}</p>
+                  <p className="mt-1 text-sm font-medium text-amber">{OPEN_PILOT_LABELS.short}</p>
                   <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{t.summary}</p>
                   <ul className="mt-4 flex-1 space-y-2">
                     {t.features.map((f) => (
@@ -195,7 +197,7 @@ function Landing() {
               ))}
             </div>
             <p className="mt-5 text-xs text-muted-foreground">
-              ยังไม่เปิดให้ชำระเงินในขณะนี้ ระบบอยู่ระหว่างการพัฒนาและทดสอบ
+              ระยะ Open Pilot ยังไม่มีการเรียกเก็บเงินและไม่ต้องลงทะเบียน ทุกระดับเปิดให้อ่านฟรี
             </p>
           </div>
         </section>
@@ -210,8 +212,8 @@ function Landing() {
           <p className="font-medium text-foreground">iForesee KORAT</p>
           <p className="mt-1">{SHORT_DISCLAIMER}</p>
           <p className="mt-1">
-            เนื้อหาทั้งหมดในเฟสนี้เป็นข้อมูลจำลองเพื่อสาธิต ไม่ใช่ข้อมูลจริงของจังหวัดนครราชสีมา
-            และไม่ได้แสดงถึงการรับรองจากหน่วยงานราชการใด
+            เนื้อหาที่เผยแพร่ในระบบเป็นข้อมูลจริงจากแหล่งที่ระบุและผ่านเกณฑ์ตรวจสอบอัตโนมัติของระบบ
+            แต่อาจมีความคลาดเคลื่อน โปรดตรวจสอบแหล่งข้อมูลต้นทางก่อนนำไปใช้ตัดสินใจ
           </p>
         </div>
       </footer>

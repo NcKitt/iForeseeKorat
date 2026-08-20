@@ -1,11 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
+import { ROLE_PROFILES, type AudienceRole } from "@/lib/role-profiles";
 
-export type AudienceRole =
-  | "provincial_executive"
-  | "analyst"
-  | "business"
-  | "education_skills"
-  | "public_media";
+export type { AudienceRole };
 
 export type ReadingMode = "quick" | "analysis" | "strategy";
 
@@ -17,33 +13,11 @@ export type UserPreferences = {
   onboardingCompleted: boolean;
 };
 
-export const AUDIENCE_ROLES: { id: AudienceRole; label: string; hint: string }[] = [
-  {
-    id: "provincial_executive",
-    label: "ผู้บริหารจังหวัด / ท้องถิ่น",
-    hint: "ต้องการภาพรวมเร็ว ผลกระทบ และสิ่งที่ต้องตัดสินใจ",
-  },
-  {
-    id: "analyst",
-    label: "เจ้าหน้าที่ / นักวิเคราะห์",
-    hint: "ต้องการหลักฐาน วิธีการ และรายละเอียดตัวเลข",
-  },
-  {
-    id: "business",
-    label: "ผู้ประกอบการ SME / เกษตรกร / ผู้ค้า / นักลงทุน",
-    hint: "ต้องการต้นทุน ราคา ตลาด และโอกาสทางธุรกิจ",
-  },
-  {
-    id: "education_skills",
-    label: "มหาวิทยาลัย / โรงเรียน / องค์กรพัฒนาทักษะ",
-    hint: "ต้องการทักษะ แรงงาน และทุนมนุษย์",
-  },
-  {
-    id: "public_media",
-    label: "ประชาชน / สื่อ / ภาคประชาสังคม",
-    hint: "ต้องการภาษาที่เข้าใจง่ายและผลกระทบต่อชีวิตประจำวัน",
-  },
-];
+/** มาจากไฟล์โปรไฟล์บทบาทเพียงแหล่งเดียว */
+export const AUDIENCE_ROLES: { id: AudienceRole; label: string; hint: string }[] = ROLE_PROFILES.map(
+  ({ id, label, hint }) => ({ id, label, hint }),
+);
+
 
 export const READING_MODES: { id: ReadingMode; label: string; hint: string }[] = [
   { id: "quick", label: "อ่านเร็ว", hint: "สรุปสั้น 10 วินาที เน้นพาดหัวและสถานะ" },
@@ -84,10 +58,56 @@ type PrefRow = {
   onboarding_completed: boolean | null;
 };
 
+const LOCAL_KEY = "iforesee.preferences.v1";
+
+function sanitize(raw: unknown, validSectorSlugs?: string[]): UserPreferences {
+  const value = (raw ?? {}) as Partial<UserPreferences>;
+  const roleIds = ROLE_PROFILES.map((r) => r.id) as string[];
+  const sectors = Array.isArray(value.preferredSectors)
+    ? value.preferredSectors
+        .filter((s): s is string => typeof s === "string")
+        .filter((s) => (validSectorSlugs ? validSectorSlugs.includes(s) : true))
+        .slice(0, MAX_PREFERRED_SECTORS)
+    : [];
+  const mode = value.readingMode;
+  return {
+    audienceRole:
+      typeof value.audienceRole === "string" && roleIds.includes(value.audienceRole)
+        ? (value.audienceRole as AudienceRole)
+        : null,
+    preferredSectors: sectors,
+    preferredDistrict: typeof value.preferredDistrict === "string" ? value.preferredDistrict : null,
+    readingMode:
+      mode === "quick" || mode === "analysis" || mode === "strategy" ? mode : null,
+    onboardingCompleted: Boolean(value.onboardingCompleted),
+  };
+}
+
+function readLocalPreferences(): UserPreferences {
+  if (typeof window === "undefined") return emptyPreferences;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_KEY);
+    if (!raw) return emptyPreferences;
+    return sanitize(JSON.parse(raw));
+  } catch {
+    return emptyPreferences;
+  }
+}
+
+function writeLocalPreferences(next: UserPreferences) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore quota/private-mode failures */
+  }
+}
+
 export async function fetchPreferences(): Promise<UserPreferences | null> {
   const { data: auth } = await supabase.auth.getUser();
   const userId = auth.user?.id;
-  if (!userId) return null;
+  // ผู้เยี่ยมชมแบบไม่ล็อกอิน (Open Pilot) เก็บการตั้งค่าไว้ในเครื่องเท่านั้น
+  if (!userId) return readLocalPreferences();
 
   const { data, error } = await supabase
     .from("user_preferences")
@@ -111,24 +131,28 @@ export async function fetchPreferences(): Promise<UserPreferences | null> {
 export async function savePreferences(
   next: Partial<UserPreferences>,
   validSectorSlugs: string[],
-): Promise<void> {
+): Promise<UserPreferences> {
+  const clean = sanitize(next, validSectorSlugs);
+
   const { data: auth } = await supabase.auth.getUser();
   const userId = auth.user?.id;
-  if (!userId) throw new Error("ไม่พบเซสชันผู้ใช้");
-
-  const sectors = (next.preferredSectors ?? [])
-    .filter((s) => validSectorSlugs.includes(s))
-    .slice(0, MAX_PREFERRED_SECTORS);
+  if (!userId) {
+    // ไม่เขียนลงฐานข้อมูลเมื่อไม่มีเซสชัน
+    writeLocalPreferences(clean);
+    return clean;
+  }
 
   const payload = {
     user_id: userId,
-    audience_role: next.audienceRole ?? null,
-    preferred_sectors: sectors,
-    preferred_district: next.preferredDistrict ?? null,
-    reading_mode: next.readingMode ?? null,
-    onboarding_completed: next.onboardingCompleted ?? false,
+    audience_role: clean.audienceRole,
+    preferred_sectors: clean.preferredSectors,
+    preferred_district: clean.preferredDistrict,
+    reading_mode: clean.readingMode,
+    onboarding_completed: clean.onboardingCompleted,
   };
 
   const { error } = await supabase.from("user_preferences").upsert(payload, { onConflict: "user_id" });
   if (error) throw error;
+  return clean;
 }
+

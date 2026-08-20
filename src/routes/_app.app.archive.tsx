@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/foresee/primitives";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
+import { PublicationActivityVisual } from "@/components/foresee/VerifiedVisualSections";
 import { fetchArchive, fetchSectors } from "@/lib/stories";
 
 const title = "คลังรายงานย้อนหลัง — iForesee KORAT";
@@ -62,8 +63,10 @@ function ArchivePage() {
     <div className="space-y-6">
       <PageHeader
         title="คลังรายงานย้อนหลัง"
-        description="แสดงเฉพาะฉบับจริงที่เผยแพร่และผ่านการตรวจทานแล้ว ทุกฉบับเก็บเป็นเวอร์ชัน ไม่มีการเขียนทับประวัติ"
+        description="แสดงเฉพาะฉบับจริงที่เผยแพร่แล้วและผ่านเกณฑ์ตรวจสอบของระบบ ทุกฉบับเก็บเป็นเวอร์ชัน ไม่มีการเขียนทับประวัติ"
       />
+
+      <PublicationActivityVisual />
 
       <div className="surface-panel grid gap-3 p-4 md:grid-cols-3">
         <div>
@@ -122,7 +125,7 @@ function ArchivePage() {
       )}
 
       {!isLoading && !error && editions.length === 0 && (
-        <NoVerifiedData note="ยังไม่พบฉบับจริงที่เผยแพร่และผ่านการตรวจทานตามเงื่อนไขที่เลือก" />
+        <NoVerifiedData note="ยังไม่พบฉบับจริงที่เผยแพร่แล้วและผ่านเกณฑ์ตรวจสอบของระบบตามเงื่อนไขที่เลือก" />
       )}
 
       <div className="space-y-6">

@@ -1,4 +1,6 @@
-import { aiDisclosure, type MethodCardData, type ModelCardData } from "@/lib/foresee-data";
+import { useQuery } from "@tanstack/react-query";
+import { fetchAiDisclosure } from "@/lib/stories";
+import { type MethodCardData, type ModelCardData } from "@/lib/foresee-data";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -83,23 +85,82 @@ export function ModelCard({ data }: { data: ModelCardData }) {
   );
 }
 
+const NOT_RECORDED = "ไม่ได้บันทึกในรอบนี้";
+
+function fmt(iso: string | null | undefined) {
+  if (!iso) return NOT_RECORDED;
+  return new Date(iso).toLocaleString("th-TH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Bangkok",
+  });
+}
+
+const VALIDATION_TH: Record<string, string> = {
+  passed: "ผ่านการตรวจสอบอัตโนมัติ",
+  passed_with_warning: "ผ่านการตรวจสอบอัตโนมัติ พร้อมข้อสังเกต",
+  failed: "ไม่ผ่านการตรวจสอบอัตโนมัติ",
+};
+
 export function AiDisclosureCard() {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["ai-disclosure"],
+    queryFn: fetchAiDisclosure,
+  });
+
   return (
     <article className="surface-panel p-5">
-      <h3 className="font-semibold text-foreground">การเปิดเผยการใช้ AI</h3>
-      <dl className="mt-3">
-        <Row label="ผู้ให้บริการ" value={aiDisclosure.provider} />
-        <Row label="รหัสแบบจำลอง" value={aiDisclosure.model} />
-        <Row label="เวอร์ชัน prompt / schema" value={aiDisclosure.promptVersion} />
-        <Row label="ข้อความอ้างอิงที่ดึงมาใช้" value={aiDisclosure.retrievedClaims.join(", ")} />
-        <Row label="พารามิเตอร์" value={aiDisclosure.parameters} />
-        <Row label="เวลาที่สร้าง" value={aiDisclosure.generatedAt} />
-        <Row label="การตรวจสอบ" value={aiDisclosure.validation} />
-        <Row label="การตรวจทานโดยมนุษย์" value={aiDisclosure.review} />
-      </dl>
-      <p className="mt-3 text-xs text-muted-foreground">
-        ระบบไม่แสดงค่าความมั่นใจของ AI ที่ไม่มีหลักฐานรองรับ
-      </p>
+      <h3 className="font-semibold text-foreground">การเปิดเผยการใช้ AI (ฉบับเผยแพร่ล่าสุด)</h3>
+      {isLoading && <p className="mt-2 text-sm text-muted-foreground">กำลังโหลดข้อมูลกำกับจากฐานข้อมูล…</p>}
+      {error && (
+        <p className="mt-2 rounded-md bg-risk-bg px-3 py-2 text-sm text-risk">
+          ไม่สามารถอ่านข้อมูลการเปิดเผย AI จากฐานข้อมูลได้
+        </p>
+      )}
+      {!isLoading && !error && !data && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          ยังไม่มีฉบับที่เผยแพร่แล้วในระบบ จึงยังไม่มีข้อมูลกำกับการใช้ AI ให้แสดง
+        </p>
+      )}
+      {data && (
+        <>
+          <dl className="mt-3">
+            <Row
+              label="ฉบับอ้างอิง"
+              value={`${data.editionName ?? NOT_RECORDED} · ${data.editionDate ?? "—"} รอบ ${data.slot ?? "—"} น. (${data.storyCount} เรื่อง)`}
+            />
+            <Row label="ผู้ให้บริการ" value={data.engineProvider ?? NOT_RECORDED} />
+            <Row label="รหัสแบบจำลอง" value={data.engineModel ?? NOT_RECORDED} />
+            <Row label="เวอร์ชัน prompt" value={data.promptVersion ?? NOT_RECORDED} />
+            <Row label="เวอร์ชัน schema" value={data.schemaVersion ?? NOT_RECORDED} />
+            <Row
+              label="ผลการตรวจสอบอัตโนมัติ"
+              value={
+                data.validationStatus
+                  ? (VALIDATION_TH[data.validationStatus] ?? data.validationStatus)
+                  : NOT_RECORDED
+              }
+            />
+            <Row label="เวลาที่ดึงหลักฐาน (retrieved_at)" value={fmt(data.retrievedAt)} />
+            <Row label="เวลาที่เผยแพร่ฉบับ" value={fmt(data.publishedAt)} />
+            <Row label="เวลาแก้ไขเวอร์ชันล่าสุด" value={fmt(data.versionPublishedAt)} />
+            <Row
+              label="การตรวจทานโดยมนุษย์"
+              value={
+                data.reviewNote
+                  ? "รอบนี้เผยแพร่อัตโนมัติภายใต้นโยบายตรวจสอบที่เจ้าของระบบอนุมัติ ไม่มีการตรวจทานรายเรื่องโดยมนุษย์"
+                  : NOT_RECORDED
+              }
+            />
+            <Row label="เวลาบันทึกสถานะตรวจทาน" value={fmt(data.reviewedAt)} />
+          </dl>
+          <p className="mt-3 text-xs text-muted-foreground">
+            ค่าทั้งหมดอ่านจากข้อมูลกำกับที่บันทึกไว้จริงในฐานข้อมูล หากฟิลด์ใดไม่มีการบันทึกจะแสดงว่า
+            “{NOT_RECORDED}” ระบบไม่แสดงค่าความมั่นใจของ AI ที่ไม่มีหลักฐานรองรับ
+          </p>
+        </>
+      )}
     </article>
   );
 }
+

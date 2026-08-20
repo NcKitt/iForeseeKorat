@@ -280,3 +280,22 @@
   border: 1px solid color-mix(in oklab, var(--color-forecast) 22%, var(--color-border));
   border-radius: var(--radius-lg);
 }
+
+@utility section-tint-amber {
+  background: color-mix(in oklab, var(--color-amber) 8%, var(--color-background));
+  border: 1px solid color-mix(in oklab, var(--color-amber) 25%, var(--color-border));
+  border-radius: var(--radius-lg);
+}
+
+@utility section-tint-green {
+  background: color-mix(in oklab, var(--color-success) 8%, var(--color-background));
+  border: 1px solid color-mix(in oklab, var(--color-success) 25%, var(--color-border));
+  border-radius: var(--radius-lg);
+}
+
+@utility section-tint-navy {
+  background: color-mix(in oklab, var(--color-navy) 6%, var(--color-background));
+  border: 1px solid color-mix(in oklab, var(--color-navy) 22%, var(--color-border));
+  border-radius: var(--radius-lg);
+}
+

@@ -11,6 +11,7 @@ import {
 } from "@/components/foresee/primitives";
 import { fetchStory } from "@/lib/stories";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
+import { ReportEvidenceVisual } from "@/components/foresee/VerifiedVisualSections";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,7 +58,7 @@ function StoryDetailView({ id }: { id: string }) {
   if (!data)
     return (
       <div className="space-y-3">
-        <PageHeader title="ไม่พบเรื่องที่ระบุ" description="เรื่องนี้อาจถูกถอน หรือคุณยังไม่มีสิทธิ์เข้าถึง" />
+        <PageHeader title="ไม่พบเรื่องที่ระบุ" description="เรื่องนี้อาจถูกถอน หรือยังไม่มีฉบับที่เผยแพร่และตรวจสอบแล้ว" />
         <Link to="/app" className="text-sm text-teal underline underline-offset-2">
           กลับหน้าหลัก
         </Link>
@@ -92,7 +93,7 @@ function StoryDetailView({ id }: { id: string }) {
       <TierGate minTier={data.minTier} title="เนื้อหาเรื่องเต็มสำหรับสมาชิกระดับ">
         {gated ? (
           <p className="text-sm text-muted-foreground">
-            บัญชีของคุณยังไม่มีสิทธิ์อ่านเนื้อหาฉบับเต็มของเรื่องนี้
+            เนื้อหาฉบับเต็มของเรื่องนี้ยังไม่พร้อมเผยแพร่ในขณะนี้
           </p>
         ) : (
           <article className="surface-panel space-y-5 p-5">
@@ -119,6 +120,8 @@ function StoryDetailView({ id }: { id: string }) {
           </article>
         )}
       </TierGate>
+
+      <ReportEvidenceVisual reportId={id} />
 
       {(data.method ||
         data.engineProvider ||
@@ -209,7 +212,7 @@ function StoryDetailView({ id }: { id: string }) {
         <h2 className="font-semibold text-foreground">แหล่งข้อมูลที่อ้างอิง</h2>
         {data.sources.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            รายการแหล่งข้อมูลจะแสดงเมื่อบัญชีของคุณเข้าถึงเนื้อหาฉบับเต็มได้
+            ยังไม่มีรายการแหล่งข้อมูลที่ยืนยันแล้วสำหรับเรื่องนี้
           </p>
         ) : (
           <ul className="mt-3 space-y-3">
@@ -262,7 +265,7 @@ function ReportPage() {
           title="ไม่พบเรื่องที่ระบุ"
           description="ลิงก์นี้ไม่ตรงกับเรื่องจริงที่เผยแพร่ในระบบ"
         />
-        <NoVerifiedData note="ระบบแสดงเฉพาะเรื่องที่เผยแพร่แล้ว ผ่านการตรวจทาน และอยู่ในฉบับจริงเท่านั้น" />
+        <NoVerifiedData note="ระบบแสดงเฉพาะเรื่องที่เผยแพร่แล้วและผ่านเกณฑ์ตรวจสอบของระบบ ในฉบับจริงเท่านั้น" />
         <Link to="/app" className="text-sm text-teal underline underline-offset-2">
           กลับหน้าหลัก
         </Link>

@@ -62,6 +62,24 @@ export type Database = {
         }
         Relationships: []
       }
+      app_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
       audit_events: {
         Row: {
           action: string
@@ -127,6 +145,63 @@ export type Database = {
           },
         ]
       }
+      districts: {
+        Row: {
+          boundary_geojson: Json | null
+          boundary_source_owner: string | null
+          boundary_source_url: string | null
+          boundary_status: string
+          boundary_verified_at: string | null
+          centroid_geojson: Json | null
+          created_at: string
+          id: string
+          is_active: boolean
+          name_en: string | null
+          name_th: string
+          official_code: string | null
+          province_code: string
+          slug: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          boundary_geojson?: Json | null
+          boundary_source_owner?: string | null
+          boundary_source_url?: string | null
+          boundary_status?: string
+          boundary_verified_at?: string | null
+          centroid_geojson?: Json | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name_en?: string | null
+          name_th: string
+          official_code?: string | null
+          province_code?: string
+          slug: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          boundary_geojson?: Json | null
+          boundary_source_owner?: string | null
+          boundary_source_url?: string | null
+          boundary_status?: string
+          boundary_verified_at?: string | null
+          centroid_geojson?: Json | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name_en?: string | null
+          name_th?: string
+          official_code?: string | null
+          province_code?: string
+          slug?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       editions: {
         Row: {
           created_at: string
@@ -159,6 +234,181 @@ export type Database = {
           status?: string
         }
         Relationships: []
+      }
+      indicator_observations: {
+        Row: {
+          as_of: string
+          claim_type: string
+          comparison_value: number | null
+          created_at: string
+          district_id: string | null
+          id: string
+          indicator_id: string
+          lower_bound: number | null
+          observation_key: string
+          period_end: string
+          period_start: string
+          provenance: Json
+          quality_note: string | null
+          quality_status: string
+          report_id: string | null
+          retrieved_at: string | null
+          source_id: string | null
+          status_level: string
+          target_value: number | null
+          updated_at: string
+          upper_bound: number | null
+          value: number | null
+        }
+        Insert: {
+          as_of?: string
+          claim_type?: string
+          comparison_value?: number | null
+          created_at?: string
+          district_id?: string | null
+          id?: string
+          indicator_id: string
+          lower_bound?: number | null
+          observation_key: string
+          period_end: string
+          period_start: string
+          provenance?: Json
+          quality_note?: string | null
+          quality_status?: string
+          report_id?: string | null
+          retrieved_at?: string | null
+          source_id?: string | null
+          status_level?: string
+          target_value?: number | null
+          updated_at?: string
+          upper_bound?: number | null
+          value?: number | null
+        }
+        Update: {
+          as_of?: string
+          claim_type?: string
+          comparison_value?: number | null
+          created_at?: string
+          district_id?: string | null
+          id?: string
+          indicator_id?: string
+          lower_bound?: number | null
+          observation_key?: string
+          period_end?: string
+          period_start?: string
+          provenance?: Json
+          quality_note?: string | null
+          quality_status?: string
+          report_id?: string | null
+          retrieved_at?: string | null
+          source_id?: string | null
+          status_level?: string
+          target_value?: number | null
+          updated_at?: string
+          upper_bound?: number | null
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "indicator_observations_district_id_fkey"
+            columns: ["district_id"]
+            isOneToOne: false
+            referencedRelation: "districts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "indicator_observations_indicator_id_fkey"
+            columns: ["indicator_id"]
+            isOneToOne: false
+            referencedRelation: "indicators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "indicator_observations_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "indicator_observations_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "sources"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      indicators: {
+        Row: {
+          aggregation_method: string
+          code: string
+          created_at: string
+          description_th: string | null
+          id: string
+          is_active: boolean
+          name_th: string
+          normalization_basis: string | null
+          polarity: string
+          preferred_visual: string
+          sector_slug: string | null
+          short_name_th: string | null
+          source_owner: string | null
+          source_url: string | null
+          threshold_spec: Json
+          unit: string
+          updated_at: string
+          value_type: string
+        }
+        Insert: {
+          aggregation_method?: string
+          code: string
+          created_at?: string
+          description_th?: string | null
+          id?: string
+          is_active?: boolean
+          name_th: string
+          normalization_basis?: string | null
+          polarity?: string
+          preferred_visual?: string
+          sector_slug?: string | null
+          short_name_th?: string | null
+          source_owner?: string | null
+          source_url?: string | null
+          threshold_spec?: Json
+          unit: string
+          updated_at?: string
+          value_type?: string
+        }
+        Update: {
+          aggregation_method?: string
+          code?: string
+          created_at?: string
+          description_th?: string | null
+          id?: string
+          is_active?: boolean
+          name_th?: string
+          normalization_basis?: string | null
+          polarity?: string
+          preferred_visual?: string
+          sector_slug?: string | null
+          short_name_th?: string | null
+          source_owner?: string | null
+          source_url?: string | null
+          threshold_spec?: Json
+          unit?: string
+          updated_at?: string
+          value_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "indicators_sector_slug_fkey"
+            columns: ["sector_slug"]
+            isOneToOne: false
+            referencedRelation: "sectors"
+            referencedColumns: ["slug"]
+          },
+        ]
       }
       pipeline_runs: {
         Row: {
@@ -735,6 +985,22 @@ export type Database = {
     Functions: {
       can_read_report: { Args: { _report_id: string }; Returns: boolean }
       current_tier_rank: { Args: never; Returns: number }
+      get_public_latest_pipeline_status: {
+        Args: never
+        Returns: {
+          engine_model: string
+          engine_provider: string
+          finished_at: string
+          prompt_version: string
+          report_count: number
+          run_date: string
+          schema_version: string
+          slot: string
+          source_count: number
+          status: string
+          warning_count: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -742,6 +1008,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_open_pilot: { Args: never; Returns: boolean }
     }
     Enums: {
       app_role: "system_admin"

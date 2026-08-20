@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AiDisclosureCard } from "@/components/foresee/cards";
-import { PageHeader } from "@/components/foresee/primitives";
+import { DetailsDisclosure, PageHeader } from "@/components/foresee/primitives";
+
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
+import { MethodMetadataVisuals } from "@/components/foresee/VerifiedVisualSections";
 import { fetchMethods, type MethodRecord } from "@/lib/stories";
 
 const title = "วิธีการ แบบจำลอง และการเปิดเผย AI — iForesee KORAT";
@@ -35,47 +38,44 @@ function LiveMethodCard({ m }: { m: MethodRecord }) {
         <Badge variant="secondary">เวอร์ชัน {m.version}</Badge>
       </div>
       <h3 className="mt-2 text-base font-bold text-foreground">{m.nameTh}</h3>
-      <dl className="mt-3 space-y-3 text-sm">
-        <div>
-          <dt className="text-xs font-semibold text-muted-foreground">วิธีทางวิชาการ</dt>
-          <dd className="leading-relaxed text-foreground">{m.academicMethod}</dd>
-        </div>
-        {m.algorithmName && (
+      {m.purpose && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{m.purpose}</p>}
+      <DetailsDisclosure summary="ดูสูตร สมมติฐาน และข้อจำกัด">
+        <dl className="space-y-3 text-sm">
           <div>
-            <dt className="text-xs font-semibold text-muted-foreground">ชื่ออัลกอริทึม</dt>
-            <dd className="font-mono text-xs text-foreground">{m.algorithmName}</dd>
+            <dt className="text-xs font-semibold text-muted-foreground">วิธีทางวิชาการ</dt>
+            <dd className="leading-relaxed text-foreground">{m.academicMethod}</dd>
           </div>
+          {m.algorithmName && (
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">ชื่ออัลกอริทึม</dt>
+              <dd className="font-mono text-xs text-foreground">{m.algorithmName}</dd>
+            </div>
+          )}
+          {m.assumptions && (
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">ข้อสมมติ</dt>
+              <dd className="leading-relaxed text-foreground">{m.assumptions}</dd>
+            </div>
+          )}
+          {m.limitations && (
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">ข้อจำกัด</dt>
+              <dd className="leading-relaxed text-foreground">{m.limitations}</dd>
+            </div>
+          )}
+        </dl>
+        {m.referenceUrl && (
+          <a
+            href={m.referenceUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="mt-3 inline-flex items-center gap-1 text-xs text-teal underline underline-offset-2"
+          >
+            เอกสารอ้างอิงเชิงวิธี
+            <ExternalLink className="h-3 w-3" aria-hidden />
+          </a>
         )}
-        {m.purpose && (
-          <div>
-            <dt className="text-xs font-semibold text-muted-foreground">วัตถุประสงค์</dt>
-            <dd className="leading-relaxed text-foreground">{m.purpose}</dd>
-          </div>
-        )}
-        {m.assumptions && (
-          <div>
-            <dt className="text-xs font-semibold text-muted-foreground">ข้อสมมติ</dt>
-            <dd className="leading-relaxed text-foreground">{m.assumptions}</dd>
-          </div>
-        )}
-        {m.limitations && (
-          <div>
-            <dt className="text-xs font-semibold text-muted-foreground">ข้อจำกัด</dt>
-            <dd className="leading-relaxed text-foreground">{m.limitations}</dd>
-          </div>
-        )}
-      </dl>
-      {m.referenceUrl && (
-        <a
-          href={m.referenceUrl}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="mt-3 inline-flex items-center gap-1 text-xs text-teal underline underline-offset-2"
-        >
-          เอกสารอ้างอิงเชิงวิธี
-          <ExternalLink className="h-3 w-3" aria-hidden />
-        </a>
-      )}
+      </DetailsDisclosure>
     </article>
   );
 }
@@ -83,6 +83,16 @@ function LiveMethodCard({ m }: { m: MethodRecord }) {
 function MethodsPage() {
   const { data, isLoading, error } = useQuery({ queryKey: ["analysis-methods"], queryFn: fetchMethods });
   const live = data ?? [];
+  const [q, setQ] = useState("");
+
+  const needle = q.trim().toLowerCase();
+  const filtered = live.filter((m) =>
+    !needle
+      ? true
+      : [m.code, m.nameTh, m.algorithmName, m.academicMethod]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(needle)),
+  );
 
   return (
     <div className="space-y-6">
@@ -93,6 +103,24 @@ function MethodsPage() {
 
       <section className="space-y-4">
         <h2 className="text-lg font-bold text-foreground">Method Cards ที่ใช้งานจริงในระบบ</h2>
+        {live.length > 0 && (
+          <div className="section-tint p-4">
+            <label htmlFor="method-search" className="text-xs font-semibold text-muted-foreground">
+              ค้นหารหัสวิธี ชื่อ หรืออัลกอริทึม
+            </label>
+            <input
+              id="method-search"
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="เช่น MC-SPEAR-01 หรือ spearman"
+              className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground"
+            />
+            <p aria-live="polite" className="mt-1 text-xs text-muted-foreground">
+              แสดง {filtered.length} จาก {live.length} Method Card
+            </p>
+          </div>
+        )}
         {isLoading && <p className="text-sm text-muted-foreground">กำลังโหลด Method Cards…</p>}
         {error && (
           <p className="rounded-md bg-risk-bg px-3 py-2 text-sm text-risk">ไม่สามารถโหลด Method Cards ได้</p>
@@ -100,10 +128,21 @@ function MethodsPage() {
         {!isLoading && !error && live.length === 0 && (
           <NoVerifiedData note="ยังไม่มี Method Card ที่เผยแพร่ในระบบ" />
         )}
-        {live.map((m) => (
+        {filtered.map((m) => (
           <LiveMethodCard key={m.id} m={m} />
         ))}
       </section>
+
+
+      {!isLoading && !error && live.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-lg font-bold text-foreground">สรุปเชิงวิธีวิทยา (ข้อมูลกำกับระบบ)</h2>
+          <p className="text-sm text-muted-foreground">
+            ภาพด้านล่างเป็นข้อมูลกำกับเชิงวิธีวิทยา ไม่ใช่ผลการวิเคราะห์เศรษฐกิจของจังหวัด
+          </p>
+          <MethodMetadataVisuals />
+        </section>
+      )}
 
       <section className="space-y-4">
         <h2 className="text-lg font-bold text-foreground">การเปิดเผยการใช้ AI</h2>

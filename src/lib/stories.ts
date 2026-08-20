@@ -76,6 +76,8 @@ export type MethodRecord = {
 };
 
 export type DataStatus = {
+  /** เวลาที่ “ฉบับ” ถูกเผยแพร่ (ไม่ใช่เวลาที่ระบบตรวจล่าสุด) */
+  editionPublishedAt: string | null;
   lastUpdated: string | null;
   editionName: string | null;
   slot: string | null;
@@ -83,6 +85,7 @@ export type DataStatus = {
   reportCount: number;
   sourceCount: number;
   nextSlot: "06:00" | "16:00";
+  nextRunDate: string;
   isDemo: boolean;
 };
 
@@ -348,6 +351,145 @@ export function nextExpectedSlot(now = new Date()): "06:00" | "16:00" {
   return bkkHour >= 6 && bkkHour < 16 ? "16:00" : "06:00";
 }
 
+/**
+ * รอบถัดไปพร้อมวันที่ (เวลาไทย)
+ * ก่อน 06:00 = 06:00 วันเดียวกัน · 06:00–15:59 = 16:00 วันเดียวกัน · ตั้งแต่ 16:00 = 06:00 วันถัดไป
+ */
+export function nextExpectedRun(now = new Date()): { slot: "06:00" | "16:00"; date: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const hour = Number(get("hour"));
+  const today = `${get("year")}-${get("month")}-${get("day")}`;
+  if (hour < 6) return { slot: "06:00", date: today };
+  if (hour < 16) return { slot: "16:00", date: today };
+  const d = new Date(`${today}T00:00:00+07:00`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  const nextDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+  return { slot: "06:00", date: nextDate };
+}
+
+/** สถานะรอบตรวจล่าสุด (อ่านผ่าน RPC สาธารณะที่เปิดเผยเฉพาะฟิลด์ที่ปลอดภัย) */
+export type PipelineStatus = {
+  runDate: string;
+  slot: string;
+  status: string;
+  finishedAt: string | null;
+  warningCount: number;
+  reportCount: number;
+  sourceCount: number;
+  engineProvider: string | null;
+  engineModel: string | null;
+  promptVersion: string | null;
+  schemaVersion: string | null;
+};
+
+export async function fetchPipelineStatus(): Promise<PipelineStatus | null> {
+  const { data, error } = await supabase.rpc("get_public_latest_pipeline_status");
+  if (error) throw error;
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
+    runDate: String(row["run_date"] ?? ""),
+    slot: String(row["slot"] ?? ""),
+    status: String(row["status"] ?? ""),
+    finishedAt: (row["finished_at"] as string | null) ?? null,
+    warningCount: Number(row["warning_count"] ?? 0),
+    reportCount: Number(row["report_count"] ?? 0),
+    sourceCount: Number(row["source_count"] ?? 0),
+    engineProvider: (row["engine_provider"] as string | null) ?? null,
+    engineModel: (row["engine_model"] as string | null) ?? null,
+    promptVersion: (row["prompt_version"] as string | null) ?? null,
+    schemaVersion: (row["schema_version"] as string | null) ?? null,
+  };
+}
+
+/** การเปิดเผยการใช้ AI จากข้อมูลจริงของฉบับเผยแพร่ล่าสุด */
+export type AiDisclosureLive = {
+  editionName: string | null;
+  editionDate: string | null;
+  slot: string | null;
+  engineProvider: string | null;
+  engineModel: string | null;
+  promptVersion: string | null;
+  schemaVersion: string | null;
+  validationStatus: string | null;
+  publishedAt: string | null;
+  versionPublishedAt: string | null;
+  retrievedAt: string | null;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  storyCount: number;
+};
+
+export async function fetchAiDisclosure(): Promise<AiDisclosureLive | null> {
+  const edition = await fetchLatestEdition();
+  if (!edition) return null;
+
+  const { data: reportRows, error } = await applyPublicReportFilters(
+    supabase.from("reports").select("id, review_note, reviewed_at"),
+  ).eq("edition_id", edition.id);
+  if (error) throw error;
+
+  const reports = (reportRows ?? []) as { id: string; review_note: string | null; reviewed_at: string | null }[];
+  if (reports.length === 0) return null;
+
+  const { data: versionRows, error: vErr } = await supabase
+    .from("report_versions")
+    .select(
+      "engine_provider, engine_model, prompt_version, schema_version, validation_status, published_at, retrieved_at",
+    )
+    .in(
+      "report_id",
+      reports.map((r) => r.id),
+    )
+    .eq("is_current", true)
+    .order("published_at", { ascending: false })
+    .limit(1);
+  if (vErr) throw vErr;
+
+  const v = (versionRows ?? [])[0] as
+    | {
+        engine_provider: string | null;
+        engine_model: string | null;
+        prompt_version: string | null;
+        schema_version: string | null;
+        validation_status: string | null;
+        published_at: string | null;
+        retrieved_at: string | null;
+      }
+    | undefined;
+
+  return {
+    editionName: edition.name,
+    editionDate: edition.edition_date,
+    slot: edition.slot,
+    engineProvider: v?.engine_provider ?? null,
+    engineModel: v?.engine_model ?? null,
+    promptVersion: v?.prompt_version ?? null,
+    schemaVersion: v?.schema_version ?? null,
+    validationStatus: v?.validation_status ?? null,
+    publishedAt: edition.published_at ?? null,
+    versionPublishedAt: v?.published_at ?? null,
+    retrievedAt: v?.retrieved_at ?? null,
+    reviewNote: reports.find((r) => r.review_note)?.review_note ?? null,
+    reviewedAt: reports.find((r) => r.reviewed_at)?.reviewed_at ?? null,
+    storyCount: reports.length,
+  };
+}
+
+
 export async function fetchDataStatus(): Promise<DataStatus> {
   const [edition, { count: sourceCount }] = await Promise.all([
     fetchLatestEdition(),
@@ -362,14 +504,17 @@ export async function fetchDataStatus(): Promise<DataStatus> {
     reportCount = count ?? 0;
   }
 
+  const next = nextExpectedRun();
   return {
+    editionPublishedAt: edition?.published_at ?? null,
     lastUpdated: edition?.published_at ?? null,
     editionName: edition?.name ?? null,
     slot: edition?.slot ?? null,
     editionDate: edition?.edition_date ?? null,
     reportCount,
     sourceCount: sourceCount ?? 0,
-    nextSlot: nextExpectedSlot(),
+    nextSlot: next.slot,
+    nextRunDate: next.date,
     isDemo: false,
   };
 }
@@ -697,3 +842,77 @@ export async function fetchStoriesBySectors(slugs: string[]): Promise<StoryCard[
   return toCards(data).filter((c) => c.editionDate);
 }
 
+
+/* --------- ข้อมูลกำกับระบบ (metadata) สำหรับหน้าแหล่งข้อมูล/วิธีการ/คลัง --------- */
+
+export type MethodUsageRow = { code: string; nameTh: string; count: number };
+
+/** จำนวนเรื่องที่อ้างอิงแต่ละ Method Card (นับจาก report_versions ที่อ่านได้จริง) */
+export async function fetchMethodUsage(): Promise<MethodUsageRow[]> {
+  const methods = await fetchMethods();
+  if (methods.length === 0) return [];
+  const { data, error } = await supabase
+    .from("report_versions")
+    .select("method_id")
+    .eq("is_current", true)
+    .not("method_id", "is", null);
+  if (error) throw error;
+  const counts = new Map<string, number>();
+  for (const r of (data ?? []) as { method_id: string | null }[]) {
+    if (!r.method_id) continue;
+    counts.set(r.method_id, (counts.get(r.method_id) ?? 0) + 1);
+  }
+  return methods
+    .map((m) => ({ code: m.code, nameTh: m.nameTh, count: counts.get(m.id) ?? 0 }))
+    .filter((m) => m.count > 0)
+    .sort((a, b) => b.count - a.count);
+}
+
+export type MethodCompleteness = {
+  total: number;
+  withPurpose: number;
+  withAssumptions: number;
+  withLimitations: number;
+  withReference: number;
+  /** วันที่จริงล่าสุดของทะเบียน Method Card (ไม่ใช่เวลาที่เปิดหน้าเว็บ) */
+  asOf: string | null;
+};
+
+export async function fetchMethodCompleteness(): Promise<MethodCompleteness> {
+  const methods = await fetchMethods();
+  const { data, error } = await supabase
+    .from("analysis_methods")
+    .select("updated_at")
+    .eq("is_public", true)
+    .order("updated_at", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  const asOf = ((data ?? []) as { updated_at: string | null }[])[0]?.updated_at ?? null;
+  return {
+    total: methods.length,
+    withPurpose: methods.filter((m) => Boolean(m.purpose)).length,
+    withAssumptions: methods.filter((m) => Boolean(m.assumptions)).length,
+    withLimitations: methods.filter((m) => Boolean(m.limitations)).length,
+    withReference: methods.filter((m) => Boolean(m.referenceUrl)).length,
+    asOf,
+  };
+}
+
+
+export type PublicationActivityPoint = { date: string; editions: number; reports: number };
+
+/** กิจกรรมการเผยแพร่จริง (ไม่ใช่ภาวะเศรษฐกิจ) */
+export async function fetchPublicationActivity(): Promise<PublicationActivityPoint[]> {
+  const editions = await fetchArchive();
+  const byDate = new Map<string, { editions: number; reports: number }>();
+  for (const e of editions) {
+    const cur = byDate.get(e.editionDate) ?? { editions: 0, reports: 0 };
+    cur.editions += 1;
+    cur.reports += e.stories.length;
+    byDate.set(e.editionDate, cur);
+  }
+  return [...byDate.entries()]
+    .map(([date, v]) => ({ date, ...v }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-14);
+}
