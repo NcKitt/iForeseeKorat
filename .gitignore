@@ -30,3 +30,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# self-hosted API secrets (server-only)
+server/api/.env
+server/api/node_modules

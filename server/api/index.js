@@ -1,0 +1,471 @@
+// iForesee KORAT — Read-only JSON API over MySQL.
+// Returns the same domain shapes the webapp data layer (src/lib/stories.ts,
+// src/lib/verified-viz.ts) expects, so the frontend switch is a thin fetch swap.
+// Public visibility rules (Open Pilot) are enforced here in SQL.
+import express from "express";
+import mysql from "mysql2/promise";
+import { readFileSync } from "node:fs";
+
+// Minimal .env loader (no dependency). Secrets live in server-only .env, never in git.
+try {
+  const txt = readFileSync(new URL("./.env", import.meta.url), "utf8");
+  for (const line of txt.split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, "");
+  }
+} catch { /* no .env file — rely on process env */ }
+
+const PORT = process.env.PORT || 3101;
+const pool = mysql.createPool({
+  host: process.env.DB_HOST || "127.0.0.1",
+  port: Number(process.env.DB_PORT || 3306),
+  user: process.env.DB_USER || "iforesee_reader",
+  password: process.env.DB_PASSWORD || "",
+  database: process.env.DB_NAME || "iforesee_korat",
+  charset: "utf8mb4",
+  dateStrings: true, // DATE/DATETIME -> strings (no implicit TZ shifting)
+  waitForConnections: true,
+  connectionLimit: 5,
+  namedPlaceholders: false,
+});
+
+const q = async (sql, params = []) => (await pool.query(sql, params))[0];
+
+// ---- public filter fragments -------------------------------------------------
+const PUB_REPORT = `r.is_demo = 0 AND r.status = 'published' AND r.review_status = 'approved'`;
+const PUB_EDITION = `e.status = 'published' AND e.is_demo = 0`;
+const REPORT_COLS = `r.id, r.sector_slug, r.kind, r.headline, r.dek, r.status_level,
+  r.key_figure, r.key_figure_label, r.trend, r.impact_teaser, r.min_tier, r.as_of,
+  r.is_demo, r.review_status, r.sort_order, e.slot, e.edition_date`;
+
+// ---- mappers (mirror the frontend) ------------------------------------------
+const num = (v) => (v === null || v === undefined || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+const str = (v) => (typeof v === "string" ? v : v == null ? null : String(v));
+
+function toCard(r) {
+  return {
+    id: r.id,
+    slot: r.slot ?? "",
+    editionDate: r.edition_date ?? "",
+    sectorSlug: r.sector_slug,
+    kind: r.kind,
+    headline: r.headline,
+    dek: r.dek,
+    statusLevel: r.status_level,
+    keyFigure: r.key_figure,
+    keyFigureLabel: r.key_figure_label,
+    trend: r.trend,
+    impactTeaser: r.impact_teaser,
+    minTier: r.min_tier ?? "pulse",
+    asOf: r.as_of,
+    isDemo: r.is_demo !== 0 && r.is_demo !== false,
+    reviewStatus: r.review_status,
+    sortOrder: r.sort_order ?? 0,
+  };
+}
+function toSource(r) {
+  return {
+    id: r.id, code: r.code, name: r.name, owner: r.owner, url: r.url,
+    reliability: r.reliability, isPrimary: Boolean(r.is_primary), isDemo: r.is_demo !== 0,
+    sourceType: r.source_type, publishedAt: r.published_at, retrievedAt: r.retrieved_at,
+    lastVerifiedAt: r.last_verified_at, accessNote: r.access_note ?? null, licenceNote: r.licence_note ?? null,
+  };
+}
+function toMethod(r) {
+  return {
+    id: r.id, code: r.code, nameTh: r.name_th, academicMethod: r.academic_method,
+    algorithmName: r.algorithm_name, purpose: r.purpose, assumptions: r.assumptions,
+    limitations: r.limitations, referenceUrl: r.reference_url, version: r.version ?? "1.0",
+  };
+}
+function toDistrict(r) {
+  return {
+    id: String(r.id), slug: String(r.slug), officialCode: str(r.official_code),
+    nameTh: String(r.name_th), nameEn: str(r.name_en), sortOrder: Number(r.sort_order ?? 0),
+    boundaryStatus: str(r.boundary_status) ?? "pending",
+    boundaryGeojson: r.boundary_geojson ?? null, centroidGeojson: r.centroid_geojson ?? null,
+    boundarySourceOwner: str(r.boundary_source_owner), boundarySourceUrl: str(r.boundary_source_url),
+    boundaryVerifiedAt: str(r.boundary_verified_at),
+  };
+}
+function toIndicator(r) {
+  return {
+    id: String(r.id), code: String(r.code), nameTh: String(r.name_th),
+    shortNameTh: str(r.short_name_th), descriptionTh: str(r.description_th), sectorSlug: str(r.sector_slug),
+    unit: String(r.unit ?? ""), valueType: String(r.value_type ?? "absolute"),
+    polarity: str(r.polarity) ?? "neutral", normalizationBasis: str(r.normalization_basis),
+    preferredVisual: str(r.preferred_visual) ?? "kpi", sourceOwner: str(r.source_owner), sourceUrl: str(r.source_url),
+  };
+}
+function toObservation(r) {
+  return {
+    id: String(r.id), observationKey: String(r.observation_key), indicatorId: String(r.indicator_id),
+    districtId: str(r.district_id), periodStart: String(r.period_start), periodEnd: String(r.period_end),
+    asOf: String(r.as_of), value: num(r.value), comparisonValue: num(r.comparison_value),
+    targetValue: num(r.target_value), lowerBound: num(r.lower_bound), upperBound: num(r.upper_bound),
+    claimType: String(r.claim_type ?? "fact"), statusLevel: String(r.status_level ?? "steady"),
+    sourceId: str(r.source_id), reportId: str(r.report_id), qualityNote: str(r.quality_note),
+    retrievedAt: str(r.retrieved_at),
+  };
+}
+
+// next expected run (Asia/Bangkok), ported from stories.ts
+function nextExpectedRun(now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false,
+  }).formatToParts(now);
+  const get = (t) => parts.find((p) => p.type === t)?.value ?? "";
+  const hour = Number(get("hour"));
+  const today = `${get("year")}-${get("month")}-${get("day")}`;
+  if (hour < 6) return { slot: "06:00", date: today };
+  if (hour < 16) return { slot: "16:00", date: today };
+  const d = new Date(`${today}T00:00:00+07:00`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  const nextDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  return { slot: "06:00", date: nextDate };
+}
+function horizonOf(text) {
+  const t = text ?? "";
+  if (/(90\s*วัน|ไตรมาส|3\s*เดือน)/.test(t)) return "mid";
+  if (/(6\s*เดือน|หลายเดือน|ครึ่งปี|ปีหน้า|12\s*เดือน)/.test(t)) return "long";
+  return "near";
+}
+
+// ---- shared queries ----------------------------------------------------------
+async function latestEdition() {
+  const rows = await q(
+    `SELECT id, name, slot, edition_date, published_at, is_demo FROM editions
+     WHERE status='published' AND is_demo=0
+     ORDER BY edition_date DESC, slot DESC LIMIT 1`,
+  );
+  return rows[0] ?? null;
+}
+
+// ============================================================ app
+const app = express();
+app.set("etag", false);
+app.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+
+const ok = (res, data) => res.json(data);
+const wrap = (fn) => async (req, res) => {
+  try { await fn(req, res); }
+  catch (e) { console.error(e); res.status(500).json({ error: "internal_error" }); }
+};
+
+app.get("/api/health", wrap(async (_req, res) => {
+  await q("SELECT 1");
+  ok(res, { ok: true, ts: new Date().toISOString() });
+}));
+
+app.get("/api/front-page", wrap(async (_req, res) => {
+  const ed = await latestEdition();
+  if (!ed) return ok(res, []);
+  const rows = await q(
+    `SELECT ${REPORT_COLS} FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.edition_id=? AND ${PUB_REPORT} AND ${PUB_EDITION}
+     ORDER BY r.sort_order ASC LIMIT 40`, [ed.id]);
+  ok(res, rows.map(toCard));
+}));
+
+app.get("/api/archive", wrap(async (_req, res) => {
+  const eds = await q(
+    `SELECT id, name, slot, edition_date, published_at FROM editions
+     WHERE status='published' AND is_demo=0
+     ORDER BY edition_date DESC, slot DESC LIMIT 60`);
+  if (eds.length === 0) return ok(res, []);
+  const ids = eds.map((e) => e.id);
+  const reps = await q(
+    `SELECT ${REPORT_COLS}, r.edition_id FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.edition_id IN (${ids.map(() => "?").join(",")}) AND ${PUB_REPORT} AND ${PUB_EDITION}
+     ORDER BY r.sort_order ASC`, ids);
+  const out = eds.map((e) => ({
+    id: e.id, name: e.name, slot: e.slot, editionDate: e.edition_date, publishedAt: e.published_at,
+    stories: reps.filter((r) => r.edition_id === e.id).map(toCard),
+  })).filter((e) => e.stories.length > 0);
+  ok(res, out);
+}));
+
+app.get("/api/sectors", wrap(async (_req, res) => {
+  const rows = await q(`SELECT slug, name, short_name, sort_order FROM sectors ORDER BY sort_order`);
+  ok(res, rows.map((s) => ({ slug: s.slug, name: s.name, shortName: s.short_name, sortOrder: s.sort_order })));
+}));
+
+app.get("/api/sectors/:slug/stories", wrap(async (req, res) => {
+  const rows = await q(
+    `SELECT ${REPORT_COLS} FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.sector_slug=? AND ${PUB_REPORT} AND ${PUB_EDITION}
+     ORDER BY r.as_of DESC LIMIT 50`, [req.params.slug]);
+  ok(res, rows.map(toCard));
+}));
+
+app.get("/api/stories-by-sectors", wrap(async (req, res) => {
+  const slugs = String(req.query.slugs || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (slugs.length === 0) return ok(res, []);
+  const rows = await q(
+    `SELECT ${REPORT_COLS} FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.sector_slug IN (${slugs.map(() => "?").join(",")}) AND ${PUB_REPORT} AND ${PUB_EDITION}
+     ORDER BY r.as_of DESC LIMIT 30`, slugs);
+  ok(res, rows.map(toCard).filter((c) => c.editionDate));
+}));
+
+app.get("/api/stories/:id", wrap(async (req, res) => {
+  const rows = await q(
+    `SELECT ${REPORT_COLS} FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.id=? AND ${PUB_REPORT} AND ${PUB_EDITION} LIMIT 1`, [req.params.id]);
+  if (rows.length === 0) return ok(res, null);
+  const card = toCard(rows[0]);
+  const vrows = await q(
+    `SELECT id, version, claim_type, body_what_changed, body_evidence, body_affected, body_next,
+       uncertainty, method_note, word_count, read_minutes, published_at, retrieved_at, engine_provider,
+       engine_model, prompt_version, schema_version, validation_status, confidence_note, method_id
+     FROM report_versions WHERE report_id=? ORDER BY version DESC LIMIT 1`, [req.params.id]);
+  const v = vrows[0] ?? null;
+  let sources = [];
+  if (v?.id) {
+    const srows = await q(
+      `SELECT s.id, s.code, s.name, s.owner, s.url, s.reliability, s.is_primary, s.is_demo,
+         s.source_type, s.published_at, s.retrieved_at, s.last_verified_at
+       FROM report_sources rs JOIN sources s ON s.id=rs.source_id
+       WHERE rs.report_version_id=? AND s.is_demo=0`, [v.id]);
+    sources = srows.map(toSource);
+  }
+  let method = null;
+  if (v?.method_id) {
+    const mrows = await q(
+      `SELECT id, code, name_th, academic_method, algorithm_name, purpose, assumptions,
+         limitations, reference_url, version FROM analysis_methods WHERE id=? LIMIT 1`, [v.method_id]);
+    if (mrows[0]) method = toMethod(mrows[0]);
+  }
+  ok(res, {
+    ...card,
+    version: v?.version ?? null, claimType: v?.claim_type ?? null, whatChanged: v?.body_what_changed ?? null,
+    evidence: v?.body_evidence ?? null, affected: v?.body_affected ?? null, next: v?.body_next ?? null,
+    uncertainty: v?.uncertainty ?? null, methodNote: v?.method_note ?? null, wordCount: v?.word_count ?? null,
+    readMinutes: v?.read_minutes ?? null, publishedAt: v?.published_at ?? null, retrievedAt: v?.retrieved_at ?? null,
+    engineProvider: v?.engine_provider ?? null, engineModel: v?.engine_model ?? null,
+    promptVersion: v?.prompt_version ?? null, schemaVersion: v?.schema_version ?? null,
+    validationStatus: v?.validation_status ?? null, confidenceNote: v?.confidence_note ?? null, method, sources,
+  });
+}));
+
+app.get("/api/sources", wrap(async (_req, res) => {
+  const rows = await q(
+    `SELECT id, code, name, owner, url, reliability, is_primary, is_demo, source_type,
+       published_at, retrieved_at, last_verified_at, access_note, licence_note
+     FROM sources WHERE is_demo=0 ORDER BY code`);
+  ok(res, rows.map(toSource));
+}));
+
+app.get("/api/methods", wrap(async (_req, res) => {
+  const rows = await q(
+    `SELECT id, code, name_th, academic_method, algorithm_name, purpose, assumptions,
+       limitations, reference_url, version FROM analysis_methods WHERE is_public=1 ORDER BY code`);
+  ok(res, rows.map(toMethod));
+}));
+
+app.get("/api/method-usage", wrap(async (_req, res) => {
+  const methods = (await q(
+    `SELECT id, code, name_th FROM analysis_methods WHERE is_public=1 ORDER BY code`));
+  if (methods.length === 0) return ok(res, []);
+  const counts = await q(
+    `SELECT method_id, COUNT(*) c FROM report_versions
+     WHERE is_current=1 AND method_id IS NOT NULL GROUP BY method_id`);
+  const cmap = new Map(counts.map((r) => [r.method_id, Number(r.c)]));
+  ok(res, methods
+    .map((m) => ({ code: m.code, nameTh: m.name_th, count: cmap.get(m.id) ?? 0 }))
+    .filter((m) => m.count > 0).sort((a, b) => b.count - a.count));
+}));
+
+app.get("/api/method-completeness", wrap(async (_req, res) => {
+  const methods = (await q(
+    `SELECT purpose, assumptions, limitations, reference_url FROM analysis_methods WHERE is_public=1`));
+  const asOfRow = await q(
+    `SELECT updated_at FROM analysis_methods WHERE is_public=1 ORDER BY updated_at DESC LIMIT 1`);
+  ok(res, {
+    total: methods.length,
+    withPurpose: methods.filter((m) => Boolean(m.purpose)).length,
+    withAssumptions: methods.filter((m) => Boolean(m.assumptions)).length,
+    withLimitations: methods.filter((m) => Boolean(m.limitations)).length,
+    withReference: methods.filter((m) => Boolean(m.reference_url)).length,
+    asOf: asOfRow[0]?.updated_at ?? null,
+  });
+}));
+
+app.get("/api/pipeline-status", wrap(async (_req, res) => {
+  const rows = await q(
+    `SELECT run_date, slot, status, finished_at, warning_count, report_count, source_count,
+       engine_provider, engine_model, prompt_version, schema_version
+     FROM pipeline_runs ORDER BY COALESCE(finished_at, started_at) DESC LIMIT 1`);
+  const r = rows[0];
+  if (!r) return ok(res, null);
+  ok(res, {
+    runDate: String(r.run_date ?? ""), slot: String(r.slot ?? ""), status: String(r.status ?? ""),
+    finishedAt: r.finished_at ?? null, warningCount: Number(r.warning_count ?? 0),
+    reportCount: Number(r.report_count ?? 0), sourceCount: Number(r.source_count ?? 0),
+    engineProvider: r.engine_provider ?? null, engineModel: r.engine_model ?? null,
+    promptVersion: r.prompt_version ?? null, schemaVersion: r.schema_version ?? null,
+  });
+}));
+
+app.get("/api/data-status", wrap(async (_req, res) => {
+  const ed = await latestEdition();
+  const scRows = await q(`SELECT COUNT(*) c FROM sources WHERE is_demo=0`);
+  const sourceCount = Number(scRows[0]?.c ?? 0);
+  let reportCount = 0;
+  if (ed) {
+    const rc = await q(
+      `SELECT COUNT(*) c FROM reports r JOIN editions e ON e.id=r.edition_id
+       WHERE r.edition_id=? AND ${PUB_REPORT} AND ${PUB_EDITION}`, [ed.id]);
+    reportCount = Number(rc[0]?.c ?? 0);
+  }
+  const next = nextExpectedRun();
+  ok(res, {
+    editionPublishedAt: ed?.published_at ?? null, lastUpdated: ed?.published_at ?? null,
+    editionName: ed?.name ?? null, slot: ed?.slot ?? null, editionDate: ed?.edition_date ?? null,
+    reportCount, sourceCount, nextSlot: next.slot, nextRunDate: next.date, isDemo: false,
+  });
+}));
+
+app.get("/api/ai-disclosure", wrap(async (_req, res) => {
+  const ed = await latestEdition();
+  if (!ed) return ok(res, null);
+  const reps = await q(
+    `SELECT r.id, r.review_note, r.reviewed_at FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.edition_id=? AND ${PUB_REPORT} AND ${PUB_EDITION}`, [ed.id]);
+  if (reps.length === 0) return ok(res, null);
+  const ids = reps.map((r) => r.id);
+  const vrows = await q(
+    `SELECT engine_provider, engine_model, prompt_version, schema_version, validation_status, published_at, retrieved_at
+     FROM report_versions WHERE report_id IN (${ids.map(() => "?").join(",")}) AND is_current=1
+     ORDER BY published_at DESC LIMIT 1`, ids);
+  const v = vrows[0];
+  ok(res, {
+    editionName: ed.name, editionDate: ed.edition_date, slot: ed.slot,
+    engineProvider: v?.engine_provider ?? null, engineModel: v?.engine_model ?? null,
+    promptVersion: v?.prompt_version ?? null, schemaVersion: v?.schema_version ?? null,
+    validationStatus: v?.validation_status ?? null, publishedAt: ed.published_at ?? null,
+    versionPublishedAt: v?.published_at ?? null, retrievedAt: v?.retrieved_at ?? null,
+    reviewNote: reps.find((r) => r.review_note)?.review_note ?? null,
+    reviewedAt: reps.find((r) => r.reviewed_at)?.reviewed_at ?? null, storyCount: reps.length,
+  });
+}));
+
+app.get("/api/dashboard", wrap(async (_req, res) => {
+  const ed = await latestEdition();
+  const empty = { edition: null, statusCounts: [], sectorCounts: [], actions: [],
+    kpi: { reportCount: 0, domainCount: 0, linkedSourceCount: 0, primaryShare: null, accessibleBodyCount: 0 } };
+  if (!ed) return ok(res, empty);
+  const reports = await q(
+    `SELECT r.id, r.sector_slug, r.headline, r.status_level, r.sort_order
+     FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.edition_id=? AND ${PUB_REPORT} AND ${PUB_EDITION} ORDER BY r.sort_order ASC`, [ed.id]);
+  const sectorRows = await q(`SELECT slug, name FROM sectors`);
+  const sectorName = new Map(sectorRows.map((s) => [s.slug, s.name]));
+  const LBL = { good: "ดี", steady: "ทรงตัว", watch: "ต้องเฝ้าระวัง", urgent: "เร่งด่วน" };
+  const statusCounts = ["urgent", "watch", "steady", "good"]
+    .map((key) => ({ key, label: LBL[key], count: reports.filter((r) => r.status_level === key).length }))
+    .filter((s) => s.count > 0);
+  const bySector = new Map();
+  for (const r of reports) if (r.sector_slug) bySector.set(r.sector_slug, (bySector.get(r.sector_slug) ?? 0) + 1);
+  const sectorCounts = [...bySector.entries()]
+    .map(([slug, count]) => ({ slug, name: sectorName.get(slug) ?? slug, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "th"));
+  const ids = reports.map((r) => r.id);
+  let actions = [], linkedSourceCount = 0, primaryShare = null, accessibleBodyCount = 0;
+  if (ids.length > 0) {
+    const vs = await q(
+      `SELECT id, report_id, body_next FROM report_versions
+       WHERE report_id IN (${ids.map(() => "?").join(",")}) AND is_current=1`, ids);
+    accessibleBodyCount = vs.length;
+    const repById = new Map(reports.map((r) => [r.id, r]));
+    actions = vs.filter((v) => (v.body_next || "").trim()).map((v) => {
+      const r = repById.get(v.report_id); const text = (v.body_next ?? "").trim();
+      return { reportId: v.report_id, headline: r?.headline ?? "",
+        sectorName: r?.sector_slug ? (sectorName.get(r.sector_slug) ?? r.sector_slug) : null,
+        text, horizon: horizonOf(text) };
+    });
+    if (vs.length > 0) {
+      const vids = vs.map((v) => v.id);
+      const linked = await q(
+        `SELECT rs.source_id, s.is_primary, s.is_demo FROM report_sources rs JOIN sources s ON s.id=rs.source_id
+         WHERE rs.report_version_id IN (${vids.map(() => "?").join(",")}) AND s.is_demo=0`, vids);
+      const uniq = new Map();
+      for (const row of linked) if (row.is_demo === 0) uniq.set(row.source_id, Boolean(row.is_primary));
+      linkedSourceCount = uniq.size;
+      if (uniq.size > 0) primaryShare = Math.round(([...uniq.values()].filter(Boolean).length / uniq.size) * 100);
+    }
+  }
+  ok(res, {
+    edition: { id: ed.id, name: ed.name, slot: ed.slot, editionDate: ed.edition_date, isDemo: ed.is_demo !== 0 },
+    statusCounts, sectorCounts, actions,
+    kpi: { reportCount: reports.length, domainCount: bySector.size, linkedSourceCount, primaryShare, accessibleBodyCount },
+  });
+}));
+
+app.get("/api/publication-activity", wrap(async (_req, res) => {
+  const eds = await q(
+    `SELECT e.id, e.edition_date FROM editions e
+     WHERE e.status='published' AND e.is_demo=0 ORDER BY e.edition_date DESC, e.slot DESC LIMIT 60`);
+  if (eds.length === 0) return ok(res, []);
+  const ids = eds.map((e) => e.id);
+  const reps = await q(
+    `SELECT r.edition_id FROM reports r JOIN editions e ON e.id=r.edition_id
+     WHERE r.edition_id IN (${ids.map(() => "?").join(",")}) AND ${PUB_REPORT} AND ${PUB_EDITION}`, ids);
+  const repByEd = new Map();
+  for (const r of reps) repByEd.set(r.edition_id, (repByEd.get(r.edition_id) ?? 0) + 1);
+  const byDate = new Map();
+  for (const e of eds) {
+    const cnt = repByEd.get(e.id) ?? 0;
+    if (cnt === 0) continue;
+    const cur = byDate.get(e.edition_date) ?? { editions: 0, reports: 0 };
+    cur.editions += 1; cur.reports += cnt; byDate.set(e.edition_date, cur);
+  }
+  ok(res, [...byDate.entries()].map(([date, v]) => ({ date, ...v }))
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(-14));
+}));
+
+// ---- verified visuals --------------------------------------------------------
+app.get("/api/districts", wrap(async (_req, res) => {
+  const rows = await q(
+    `SELECT id, slug, official_code, name_th, name_en, sort_order, boundary_status,
+       boundary_geojson, centroid_geojson, boundary_source_owner, boundary_source_url, boundary_verified_at
+     FROM districts WHERE is_active=1 ORDER BY sort_order`);
+  ok(res, rows.map(toDistrict));
+}));
+
+app.get("/api/indicators", wrap(async (req, res) => {
+  const sector = req.query.sector ? String(req.query.sector) : null;
+  const rows = await q(
+    `SELECT id, code, name_th, short_name_th, description_th, sector_slug, unit, value_type,
+       polarity, normalization_basis, preferred_visual, source_owner, source_url
+     FROM indicators WHERE is_active=1 ${sector ? "AND sector_slug=?" : ""} ORDER BY code`,
+    sector ? [sector] : []);
+  ok(res, rows.map(toIndicator));
+}));
+
+app.get("/api/observations", wrap(async (req, res) => {
+  const reportId = req.query.reportId ? String(req.query.reportId) : null;
+  const sector = req.query.sector ? String(req.query.sector) : null;
+  let sql = `SELECT o.id, o.observation_key, o.indicator_id, o.district_id, o.period_start, o.period_end,
+       o.as_of, o.value, o.comparison_value, o.target_value, o.lower_bound, o.upper_bound, o.claim_type,
+       o.status_level, o.source_id, o.report_id, o.quality_note, o.retrieved_at
+     FROM indicator_observations o`;
+  const where = ["o.quality_status='verified'"]; const params = [];
+  if (sector) { sql += ` JOIN indicators i ON i.id=o.indicator_id`; where.push("i.sector_slug=?"); params.push(sector); }
+  if (reportId) { where.push("o.report_id=?"); params.push(reportId); }
+  sql += ` WHERE ${where.join(" AND ")} ORDER BY o.period_start DESC LIMIT 2000`;
+  const rows = await q(sql, params);
+  ok(res, rows.map(toObservation));
+}));
+
+app.get("/api/observation-sources", wrap(async (req, res) => {
+  const ids = String(req.query.ids || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (ids.length === 0) return ok(res, []);
+  const rows = await q(
+    `SELECT id, name, owner, url FROM sources WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
+  ok(res, rows.map((r) => ({ id: r.id, name: r.name, owner: r.owner ?? null, url: r.url ?? null })));
+}));
+
+app.use((_req, res) => res.status(404).json({ error: "not_found" }));
+
+app.listen(PORT, "127.0.0.1", () => console.log(`iforesee read-api on 127.0.0.1:${PORT}`));
