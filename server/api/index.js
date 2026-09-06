@@ -488,6 +488,22 @@ app.get("/api/observation-sources", wrap(async (req, res) => {
 // ============================================================ WRITE (ingest)
 // Codex POSTs one run's data here over HTTPS (its sandbox blocks raw MySQL).
 // The server enforces insertion order, publication flags, and idempotency.
+// It is tolerant of large/rich payloads: unknown enum values are coerced to a
+// safe default (with a warning) and invalid rows are skipped rather than 500ing.
+const OK_KIND = new Set(["lead", "story", "digest"]);
+const OK_STATUS = new Set(["good", "steady", "watch", "urgent"]);
+const OK_CLAIM = new Set(["fact", "estimate", "inference", "recommendation"]);
+const OK_OBS_CLAIM = new Set(["fact", "calculated", "early_signal", "estimate", "ai_recommendation"]);
+const OK_OBS_STATUS = new Set(["good", "steady", "watch", "urgent", "unknown"]);
+const coerce = (v, set, fallback) => (typeof v === "string" && set.has(v) ? v : fallback);
+const numOrNull = (v) => (v === null || v === undefined || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
+const intOr = (v, d) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : d);
+const jsonText = (v) => {
+  if (v == null) return "{}";
+  if (typeof v === "string") { try { JSON.parse(v); return v; } catch { return "{}"; } }
+  try { return JSON.stringify(v); } catch { return "{}"; }
+};
+
 function checkIngestAuth(req, res) {
   const h = req.headers.authorization || "";
   const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
@@ -498,7 +514,7 @@ function checkIngestAuth(req, res) {
   return true;
 }
 
-app.post("/api/ingest", express.json({ limit: "6mb" }), wrap(async (req, res) => {
+app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) => {
   if (!checkIngestAuth(req, res)) return;
   const p = req.body || {};
   const slot = p.slot ?? p.run?.slot;
@@ -540,6 +556,13 @@ app.post("/api/ingest", express.json({ limit: "6mb" }), wrap(async (req, res) =>
     const [edRows] = await conn.query(`SELECT id FROM editions WHERE edition_date=? AND slot=?`, [date, slot]);
     const editionId = edRows[0].id;
 
+    // valid reference values (to coerce/skip bad payload fields instead of 500ing)
+    const [secRows] = await conn.query(`SELECT slug FROM sectors`);
+    const validSectors = new Set(secRows.map((r) => r.slug));
+    const [tierRows] = await conn.query(`SELECT id FROM subscription_tiers`);
+    const validTiers = new Set(tierRows.map((r) => r.id));
+    const warnings = [];
+
     // 2) sources upsert by code -> id map
     const srcMap = new Map();
     for (const s of (p.sources || [])) {
@@ -558,22 +581,36 @@ app.post("/api/ingest", express.json({ limit: "6mb" }), wrap(async (req, res) =>
     await conn.query(`DELETE FROM reports WHERE edition_id=? AND generated_by='codex'`, [editionId]);
 
     // 4) reports + versions + source links (flags forced: published/approved/not-demo)
-    let reportCount = 0;
+    let reportCount = 0, skippedReports = 0;
     const reps = Array.isArray(p.reports) ? p.reports : [];
     for (let i = 0; i < reps.length; i++) {
       const r = reps[i];
-      if (!r || !r.sector_slug || !r.headline) continue;
+      if (!r || !r.headline) { skippedReports++; warnings.push(`report[${i}] skipped: missing headline`); continue; }
+      if (!validSectors.has(r.sector_slug)) {
+        skippedReports++;
+        warnings.push(`report[${i}] skipped: unknown sector_slug "${r.sector_slug}"`);
+        continue;
+      }
+      const kind = coerce(r.kind, OK_KIND, "story");
+      if (r.kind && kind !== r.kind) warnings.push(`report[${i}] kind "${r.kind}" -> "story"`);
+      const statusLevel = coerce(r.status_level, OK_STATUS, "steady");
+      if (r.status_level && statusLevel !== r.status_level) warnings.push(`report[${i}] status_level "${r.status_level}" -> "steady"`);
+      const minTier = validTiers.has(r.min_tier) ? r.min_tier : "pulse";
+      if (r.min_tier && minTier !== r.min_tier) warnings.push(`report[${i}] min_tier "${r.min_tier}" -> "pulse"`);
+
       const reportId = randomUUID();
       await conn.query(
         `INSERT INTO reports (id, edition_id, sector_slug, kind, headline, dek, status_level, key_figure,
            key_figure_label, trend, impact_teaser, min_tier, status, review_status, reviewed_at, as_of,
            sort_order, is_demo, pipeline_run_id, generated_by)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'published', 'approved', NOW(), NOW(), ?, 0, ?, 'codex')`,
-        [reportId, editionId, r.sector_slug, r.kind || "story", r.headline, r.dek ?? "", r.status_level || "steady",
+        [reportId, editionId, r.sector_slug, kind, String(r.headline), r.dek ?? "", statusLevel,
          r.key_figure ?? null, r.key_figure_label ?? null, r.trend ?? null, r.impact_teaser ?? null,
-         r.min_tier || "pulse", r.sort_order ?? i, pipelineRunId]);
+         minTier, intOr(r.sort_order, i), pipelineRunId]);
 
       const v = r.version || r.body || {};
+      const claimType = coerce(v.claim_type, OK_CLAIM, "fact");
+      if (v.claim_type && claimType !== v.claim_type) warnings.push(`report[${i}].version claim_type "${v.claim_type}" -> "fact"`);
       const versionId = randomUUID();
       await conn.query(
         `INSERT INTO report_versions (id, report_id, version, claim_type, body_what_changed, body_evidence,
@@ -581,34 +618,47 @@ app.post("/api/ingest", express.json({ limit: "6mb" }), wrap(async (req, res) =>
            is_current, published_at, retrieved_at, engine_provider, engine_model, prompt_version, schema_version,
            validation_status, confidence_note)
          VALUES (?,?,1,?,?,?,?,?,?,?,?,?, 'current', 1, CURRENT_TIMESTAMP, NOW(), 'openai', ?, ?, ?, ?, ?)`,
-        [versionId, reportId, v.claim_type || "fact",
+        [versionId, reportId, claimType,
          v.body_what_changed ?? v.what_changed ?? "", v.body_evidence ?? v.evidence ?? "",
          v.body_affected ?? v.affected ?? "", v.body_next ?? v.next ?? "",
-         v.uncertainty ?? null, v.method_note ?? null, v.word_count ?? 0, v.read_minutes ?? 1,
+         v.uncertainty ?? null, v.method_note ?? null, intOr(v.word_count, 0), intOr(v.read_minutes, 1),
          engineModel, promptVersion, schemaVersion, v.validation_status ?? null, v.confidence_note ?? null]);
 
       for (const code of (r.source_codes || [])) {
         const sid = srcMap.get(code);
         if (sid) await conn.query(`INSERT IGNORE INTO report_sources (report_version_id, source_id, note) VALUES (?,?,NULL)`, [versionId, sid]);
+        else warnings.push(`report[${i}] source_code "${code}" not in sources[] — link skipped`);
       }
       reportCount++;
     }
 
-    // 5) optional observations (verified). indicator_id/district_id must already exist.
-    let obsCount = 0;
-    for (const o of (p.observations || [])) {
-      if (!o.observation_key || !o.indicator_id) continue;
-      await conn.query(
-        `INSERT INTO indicator_observations (id, observation_key, indicator_id, district_id, period_start, period_end,
-           as_of, value, comparison_value, target_value, lower_bound, upper_bound, claim_type, status_level,
-           source_id, report_id, quality_status, provenance)
-         VALUES (?,?,?,?,?,?, NOW(), ?,?,?,?,?,?,?,?,?, 'verified', CAST(? AS JSON))
-         ON DUPLICATE KEY UPDATE value=VALUES(value), as_of=NOW(), quality_status='verified'`,
-        [randomUUID(), o.observation_key, o.indicator_id, o.district_id ?? null, o.period_start, o.period_end,
-         o.value ?? null, o.comparison_value ?? null, o.target_value ?? null, o.lower_bound ?? null, o.upper_bound ?? null,
-         o.claim_type || "fact", o.status_level || "steady", o.source_id ?? null, o.report_id ?? null,
-         JSON.stringify(o.provenance ?? {})]);
-      obsCount++;
+    // 5) optional observations (verified). Each row is isolated: a bad one (e.g. an
+    //    indicator_id that does not exist) is skipped with a warning, not a 500.
+    let obsCount = 0, skippedObs = 0;
+    const obsList = Array.isArray(p.observations) ? p.observations : [];
+    for (let j = 0; j < obsList.length; j++) {
+      const o = obsList[j];
+      if (!o || !o.observation_key || !o.indicator_id || !o.period_start || !o.period_end) {
+        skippedObs++; warnings.push(`observation[${j}] skipped: missing key/indicator_id/period`); continue;
+      }
+      const sp = await conn.query(`SAVEPOINT obs${j}`).then(() => true).catch(() => false);
+      try {
+        await conn.query(
+          `INSERT INTO indicator_observations (id, observation_key, indicator_id, district_id, period_start, period_end,
+             as_of, value, comparison_value, target_value, lower_bound, upper_bound, claim_type, status_level,
+             source_id, report_id, quality_status, provenance)
+           VALUES (?,?,?,?,?,?, NOW(), ?,?,?,?,?,?,?,?,?, 'verified', CAST(? AS JSON))
+           ON DUPLICATE KEY UPDATE value=VALUES(value), as_of=NOW(), quality_status='verified'`,
+          [randomUUID(), String(o.observation_key), String(o.indicator_id), o.district_id ?? null, o.period_start, o.period_end,
+           numOrNull(o.value), numOrNull(o.comparison_value), numOrNull(o.target_value), numOrNull(o.lower_bound), numOrNull(o.upper_bound),
+           coerce(o.claim_type, OK_OBS_CLAIM, "fact"), coerce(o.status_level, OK_OBS_STATUS, "steady"),
+           o.source_id ?? null, o.report_id ?? null, jsonText(o.provenance)]);
+        obsCount++;
+      } catch (oe) {
+        skippedObs++;
+        warnings.push(`observation[${j}] skipped: ${oe.code || oe.message}`);
+        if (sp) await conn.query(`ROLLBACK TO SAVEPOINT obs${j}`).catch(() => {});
+      }
     }
 
     // 6) close run + count what the site will actually show
@@ -617,14 +667,23 @@ app.post("/api/ingest", express.json({ limit: "6mb" }), wrap(async (req, res) =>
        WHERE r.edition_id=? AND r.is_demo=0 AND r.status='published' AND r.review_status='approved'
          AND e.is_demo=0 AND e.status='published'`, [editionId]);
     await conn.query(
-      `UPDATE pipeline_runs SET status='published', finished_at=CURRENT_TIMESTAMP, source_count=?, report_count=? WHERE id=?`,
-      [srcMap.size, reportCount, pipelineRunId]);
+      `UPDATE pipeline_runs SET status='published', finished_at=CURRENT_TIMESTAMP, source_count=?, report_count=?, warning_count=? WHERE id=?`,
+      [srcMap.size, reportCount, warnings.length, pipelineRunId]);
 
     await conn.commit();
-    ok(res, { ok: true, editionId, editionDate: date, slot, sources: srcMap.size, reports: reportCount, observations: obsCount, visibleReports: Number(vc[0].c) });
+    ok(res, {
+      ok: true, editionId, editionDate: date, slot,
+      sources: srcMap.size, reports: reportCount, skippedReports, observations: obsCount, skippedObs,
+      visibleReports: Number(vc[0].c), warnings,
+    });
   } catch (e) {
     await conn.rollback();
-    throw e;
+    console.error("ingest failed:", e);
+    return res.status(422).json({
+      error: "ingest_failed",
+      detail: e && e.sqlMessage ? e.sqlMessage : String(e && e.message ? e.message : e),
+      code: e && e.code ? e.code : undefined,
+    });
   } finally {
     conn.release();
   }
