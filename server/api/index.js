@@ -5,6 +5,7 @@
 import express from "express";
 import mysql from "mysql2/promise";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 
 // Minimal .env loader (no dependency). Secrets live in server-only .env, never in git.
 try {
@@ -30,6 +31,19 @@ const pool = mysql.createPool({
 });
 
 const q = async (sql, params = []) => (await pool.query(sql, params))[0];
+
+// Separate pool with WRITE privileges, used only by the authenticated /api/ingest endpoint.
+const writer = mysql.createPool({
+  host: process.env.DB_HOST || "127.0.0.1",
+  port: Number(process.env.DB_PORT || 3306),
+  user: process.env.DB_WRITER_USER || "iforesee_writer",
+  password: process.env.DB_WRITER_PASSWORD || "",
+  database: process.env.DB_NAME || "iforesee_korat",
+  charset: "utf8mb4",
+  dateStrings: true,
+  waitForConnections: true,
+  connectionLimit: 3,
+});
 
 // ---- public filter fragments -------------------------------------------------
 const PUB_REPORT = `r.is_demo = 0 AND r.status = 'published' AND r.review_status = 'approved'`;
@@ -464,6 +478,151 @@ app.get("/api/observation-sources", wrap(async (req, res) => {
   const rows = await q(
     `SELECT id, name, owner, url FROM sources WHERE id IN (${ids.map(() => "?").join(",")})`, ids);
   ok(res, rows.map((r) => ({ id: r.id, name: r.name, owner: r.owner ?? null, url: r.url ?? null })));
+}));
+
+// ============================================================ WRITE (ingest)
+// Codex POSTs one run's data here over HTTPS (its sandbox blocks raw MySQL).
+// The server enforces insertion order, publication flags, and idempotency.
+function checkIngestAuth(req, res) {
+  const h = req.headers.authorization || "";
+  const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
+  if (!process.env.INGEST_TOKEN || token !== process.env.INGEST_TOKEN) {
+    res.status(401).json({ error: "unauthorized" });
+    return false;
+  }
+  return true;
+}
+
+app.post("/api/ingest", express.json({ limit: "6mb" }), wrap(async (req, res) => {
+  if (!checkIngestAuth(req, res)) return;
+  const p = req.body || {};
+  const slot = p.slot ?? p.run?.slot;
+  const date = p.date ?? p.run?.date; // 'YYYY-MM-DD'
+  if (!["06:00", "16:00"].includes(slot)) return res.status(400).json({ error: "bad_slot", detail: "slot must be 06:00 or 16:00" });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return res.status(400).json({ error: "bad_date", detail: "date must be YYYY-MM-DD" });
+  const engineModel = p.engine_model ?? p.run?.engine_model ?? null;
+  const promptVersion = p.prompt_version ?? p.run?.prompt_version ?? null;
+  const schemaVersion = p.schema_version ?? p.run?.schema_version ?? null;
+  const runKey = `${date}_${slot}`;
+
+  const conn = await writer.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    // 0) pipeline run (idempotent on run_key)
+    await conn.query(
+      `INSERT INTO pipeline_runs (id, run_key, run_date, slot, status, engine_provider, engine_model, prompt_version, schema_version)
+       VALUES (?,?,?,?, 'started', 'openai', ?, ?, ?)
+       ON DUPLICATE KEY UPDATE status='started', started_at=CURRENT_TIMESTAMP,
+         engine_model=VALUES(engine_model), prompt_version=VALUES(prompt_version), schema_version=VALUES(schema_version)`,
+      [randomUUID(), runKey, date, slot, engineModel, promptVersion, schemaVersion]);
+    const [prRows] = await conn.query(`SELECT id FROM pipeline_runs WHERE run_key=?`, [runKey]);
+    const pipelineRunId = prRows[0].id;
+
+    if (p.no_change === true) {
+      await conn.query(`UPDATE pipeline_runs SET status='no_change', finished_at=CURRENT_TIMESTAMP WHERE id=?`, [pipelineRunId]);
+      await conn.commit();
+      return ok(res, { ok: true, no_change: true });
+    }
+
+    // 1) edition (idempotent on edition_date+slot); flags forced visible
+    const editionName = p.edition_name ?? p.edition?.name ?? `iForesee KORAT — ${date} ${slot}`;
+    await conn.query(
+      `INSERT INTO editions (id, edition_date, slot, name, status, is_demo, published_at)
+       VALUES (?,?,?,?, 'published', 0, CURRENT_TIMESTAMP)
+       ON DUPLICATE KEY UPDATE name=VALUES(name), status='published', is_demo=0, published_at=CURRENT_TIMESTAMP`,
+      [randomUUID(), date, slot, editionName]);
+    const [edRows] = await conn.query(`SELECT id FROM editions WHERE edition_date=? AND slot=?`, [date, slot]);
+    const editionId = edRows[0].id;
+
+    // 2) sources upsert by code -> id map
+    const srcMap = new Map();
+    for (const s of (p.sources || [])) {
+      if (!s.code) continue;
+      await conn.query(
+        `INSERT INTO sources (id, code, name, owner, url, reliability, is_primary, is_demo, source_type, published_at, retrieved_at)
+         VALUES (?,?,?,?,?,?,?,0,?,?,NOW())
+         ON DUPLICATE KEY UPDATE name=VALUES(name), owner=VALUES(owner), url=VALUES(url),
+           reliability=VALUES(reliability), is_primary=VALUES(is_primary), is_demo=0, retrieved_at=NOW()`,
+        [randomUUID(), s.code, s.name ?? s.code, s.owner ?? null, s.url ?? null, s.reliability ?? null, s.is_primary ? 1 : 0, s.source_type ?? null, s.published_at ?? null]);
+      const [sr] = await conn.query(`SELECT id FROM sources WHERE code=?`, [s.code]);
+      srcMap.set(s.code, sr[0].id);
+    }
+
+    // 3) idempotent: drop this edition's previous codex reports (versions/links cascade)
+    await conn.query(`DELETE FROM reports WHERE edition_id=? AND generated_by='codex'`, [editionId]);
+
+    // 4) reports + versions + source links (flags forced: published/approved/not-demo)
+    let reportCount = 0;
+    const reps = Array.isArray(p.reports) ? p.reports : [];
+    for (let i = 0; i < reps.length; i++) {
+      const r = reps[i];
+      if (!r || !r.sector_slug || !r.headline) continue;
+      const reportId = randomUUID();
+      await conn.query(
+        `INSERT INTO reports (id, edition_id, sector_slug, kind, headline, dek, status_level, key_figure,
+           key_figure_label, trend, impact_teaser, min_tier, status, review_status, reviewed_at, as_of,
+           sort_order, is_demo, pipeline_run_id, generated_by)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'published', 'approved', NOW(), NOW(), ?, 0, ?, 'codex')`,
+        [reportId, editionId, r.sector_slug, r.kind || "story", r.headline, r.dek ?? "", r.status_level || "steady",
+         r.key_figure ?? null, r.key_figure_label ?? null, r.trend ?? null, r.impact_teaser ?? null,
+         r.min_tier || "pulse", r.sort_order ?? i, pipelineRunId]);
+
+      const v = r.version || r.body || {};
+      const versionId = randomUUID();
+      await conn.query(
+        `INSERT INTO report_versions (id, report_id, version, claim_type, body_what_changed, body_evidence,
+           body_affected, body_next, uncertainty, method_note, word_count, read_minutes, version_status,
+           is_current, published_at, retrieved_at, engine_provider, engine_model, prompt_version, schema_version,
+           validation_status, confidence_note)
+         VALUES (?,?,1,?,?,?,?,?,?,?,?,?, 'current', 1, CURRENT_TIMESTAMP, NOW(), 'openai', ?, ?, ?, ?, ?)`,
+        [versionId, reportId, v.claim_type || "fact",
+         v.body_what_changed ?? v.what_changed ?? "", v.body_evidence ?? v.evidence ?? "",
+         v.body_affected ?? v.affected ?? "", v.body_next ?? v.next ?? "",
+         v.uncertainty ?? null, v.method_note ?? null, v.word_count ?? 0, v.read_minutes ?? 1,
+         engineModel, promptVersion, schemaVersion, v.validation_status ?? null, v.confidence_note ?? null]);
+
+      for (const code of (r.source_codes || [])) {
+        const sid = srcMap.get(code);
+        if (sid) await conn.query(`INSERT IGNORE INTO report_sources (report_version_id, source_id, note) VALUES (?,?,NULL)`, [versionId, sid]);
+      }
+      reportCount++;
+    }
+
+    // 5) optional observations (verified). indicator_id/district_id must already exist.
+    let obsCount = 0;
+    for (const o of (p.observations || [])) {
+      if (!o.observation_key || !o.indicator_id) continue;
+      await conn.query(
+        `INSERT INTO indicator_observations (id, observation_key, indicator_id, district_id, period_start, period_end,
+           as_of, value, comparison_value, target_value, lower_bound, upper_bound, claim_type, status_level,
+           source_id, report_id, quality_status, provenance)
+         VALUES (?,?,?,?,?,?, NOW(), ?,?,?,?,?,?,?,?,?, 'verified', CAST(? AS JSON))
+         ON DUPLICATE KEY UPDATE value=VALUES(value), as_of=NOW(), quality_status='verified'`,
+        [randomUUID(), o.observation_key, o.indicator_id, o.district_id ?? null, o.period_start, o.period_end,
+         o.value ?? null, o.comparison_value ?? null, o.target_value ?? null, o.lower_bound ?? null, o.upper_bound ?? null,
+         o.claim_type || "fact", o.status_level || "steady", o.source_id ?? null, o.report_id ?? null,
+         JSON.stringify(o.provenance ?? {})]);
+      obsCount++;
+    }
+
+    // 6) close run + count what the site will actually show
+    const [vc] = await conn.query(
+      `SELECT COUNT(*) c FROM reports r JOIN editions e ON e.id=r.edition_id
+       WHERE r.edition_id=? AND r.is_demo=0 AND r.status='published' AND r.review_status='approved'
+         AND e.is_demo=0 AND e.status='published'`, [editionId]);
+    await conn.query(
+      `UPDATE pipeline_runs SET status='published', finished_at=CURRENT_TIMESTAMP, source_count=?, report_count=? WHERE id=?`,
+      [srcMap.size, reportCount, pipelineRunId]);
+
+    await conn.commit();
+    ok(res, { ok: true, editionId, editionDate: date, slot, sources: srcMap.size, reports: reportCount, observations: obsCount, visibleReports: Number(vc[0].c) });
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
 }));
 
 app.use((_req, res) => res.status(404).json({ error: "not_found" }));
