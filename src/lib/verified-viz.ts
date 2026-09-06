@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { apiGet, qs } from "./api";
 
 /**
  * ชั้นข้อมูลเดียวสำหรับ “ภาพข้อมูลที่ยืนยันแล้ว” (Phase 3)
@@ -151,21 +151,11 @@ function toObservation(r: Row): ObservationRecord {
 /* ------------------------------- fetchers ------------------------------- */
 
 export async function fetchDistricts(): Promise<DistrictRecord[]> {
-  const { data, error } = await supabase
-    .from("districts")
-    .select(DISTRICT_FIELDS)
-    .eq("is_active", true)
-    .order("sort_order");
-  if (error) throw error;
-  return ((data ?? []) as unknown as Row[]).map(toDistrict);
+  return apiGet<DistrictRecord[]>("/districts");
 }
 
 export async function fetchIndicators(sectorSlug?: string): Promise<IndicatorRecord[]> {
-  let q = supabase.from("indicators").select(INDICATOR_FIELDS).eq("is_active", true);
-  if (sectorSlug) q = q.eq("sector_slug", sectorSlug);
-  const { data, error } = await q.order("code");
-  if (error) throw error;
-  return ((data ?? []) as unknown as Row[]).map(toIndicator);
+  return apiGet<IndicatorRecord[]>(`/indicators${qs({ sector: sectorSlug })}`);
 }
 
 export type ObservationQuery = {
@@ -180,20 +170,14 @@ export type ObservationQuery = {
 export async function fetchVerifiedObservations(
   query: ObservationQuery = {},
 ): Promise<ObservationRecord[]> {
-  let q = supabase
-    .from("indicator_observations")
-    .select(OBSERVATION_FIELDS)
-    .eq("quality_status", "verified");
-  if (query.indicatorIds && query.indicatorIds.length > 0) q = q.in("indicator_id", query.indicatorIds);
-  if (query.reportId) q = q.eq("report_id", query.reportId);
-  if (query.from) q = q.gte("period_start", query.from);
-  const { data, error } = await q
-    .order("period_start", { ascending: true })
-    .limit(query.limit ?? 2000);
-  if (error) throw error;
-  return ((data ?? []) as unknown as Row[])
-    .filter((r) => r["quality_status"] === "verified")
-    .map(toObservation);
+  return apiGet<ObservationRecord[]>(
+    `/observations${qs({
+      reportId: query.reportId,
+      indicatorIds: query.indicatorIds && query.indicatorIds.length > 0 ? query.indicatorIds.join(",") : undefined,
+      from: query.from,
+      limit: query.limit ? String(query.limit) : undefined,
+    })}`,
+  );
 }
 
 /** ข้อมูลกำกับแหล่งข้อมูลที่ผูกกับค่าจริง (observation.source_id) */
@@ -207,17 +191,7 @@ export type SourceMetaRecord = {
 export async function fetchObservationSources(ids: string[]): Promise<SourceMetaRecord[]> {
   const unique = [...new Set(ids.filter(Boolean))];
   if (unique.length === 0) return [];
-  const { data, error } = await supabase
-    .from("sources")
-    .select("id, name, owner, url")
-    .in("id", unique);
-  if (error) throw error;
-  return ((data ?? []) as unknown as Row[]).map((r) => ({
-    id: String(r["id"]),
-    name: String(r["name"] ?? ""),
-    owner: str(r["owner"]),
-    url: str(r["url"]),
-  }));
+  return apiGet<SourceMetaRecord[]>(`/observation-sources${qs({ ids: unique.join(",") })}`);
 }
 
 /** ชุดข้อมูลที่พร้อมใช้กับหน้าใดหน้าหนึ่ง */

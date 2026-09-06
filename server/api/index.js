@@ -460,6 +460,9 @@ app.get("/api/indicators", wrap(async (req, res) => {
 app.get("/api/observations", wrap(async (req, res) => {
   const reportId = req.query.reportId ? String(req.query.reportId) : null;
   const sector = req.query.sector ? String(req.query.sector) : null;
+  const indicatorIds = String(req.query.indicatorIds || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const from = req.query.from ? String(req.query.from) : null;
+  const limit = Math.min(Number(req.query.limit) || 2000, 5000);
   let sql = `SELECT o.id, o.observation_key, o.indicator_id, o.district_id, o.period_start, o.period_end,
        o.as_of, o.value, o.comparison_value, o.target_value, o.lower_bound, o.upper_bound, o.claim_type,
        o.status_level, o.source_id, o.report_id, o.quality_note, o.retrieved_at
@@ -467,7 +470,9 @@ app.get("/api/observations", wrap(async (req, res) => {
   const where = ["o.quality_status='verified'"]; const params = [];
   if (sector) { sql += ` JOIN indicators i ON i.id=o.indicator_id`; where.push("i.sector_slug=?"); params.push(sector); }
   if (reportId) { where.push("o.report_id=?"); params.push(reportId); }
-  sql += ` WHERE ${where.join(" AND ")} ORDER BY o.period_start DESC LIMIT 2000`;
+  if (indicatorIds.length) { where.push(`o.indicator_id IN (${indicatorIds.map(() => "?").join(",")})`); params.push(...indicatorIds); }
+  if (from) { where.push("o.period_start >= ?"); params.push(from); }
+  sql += ` WHERE ${where.join(" AND ")} ORDER BY o.period_start ASC LIMIT ${limit}`;
   const rows = await q(sql, params);
   ok(res, rows.map(toObservation));
 }));

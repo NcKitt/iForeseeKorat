@@ -1,4 +1,3 @@
-import { supabase } from "@/integrations/supabase/client";
 import { ROLE_PROFILES, type AudienceRole } from "@/lib/role-profiles";
 
 export type { AudienceRole };
@@ -103,56 +102,17 @@ function writeLocalPreferences(next: UserPreferences) {
   }
 }
 
+// Open Pilot is public and login-free: preferences live only in the visitor's browser.
 export async function fetchPreferences(): Promise<UserPreferences | null> {
-  const { data: auth } = await supabase.auth.getUser();
-  const userId = auth.user?.id;
-  // ผู้เยี่ยมชมแบบไม่ล็อกอิน (Open Pilot) เก็บการตั้งค่าไว้ในเครื่องเท่านั้น
-  if (!userId) return readLocalPreferences();
-
-  const { data, error } = await supabase
-    .from("user_preferences")
-    .select("audience_role, preferred_sectors, preferred_district, reading_mode, onboarding_completed")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data) return emptyPreferences;
-
-  const row = data as PrefRow;
-  return {
-    audienceRole: (row.audience_role as AudienceRole | null) ?? null,
-    preferredSectors: (row.preferred_sectors ?? []).slice(0, MAX_PREFERRED_SECTORS),
-    preferredDistrict: row.preferred_district,
-    readingMode: (row.reading_mode as ReadingMode | null) ?? null,
-    onboardingCompleted: Boolean(row.onboarding_completed),
-  };
+  return readLocalPreferences();
 }
 
-/** บันทึกการตั้งค่าของผู้ใช้ปัจจุบันเท่านั้น (RLS บังคับใช้ที่ฐานข้อมูล) */
 export async function savePreferences(
   next: Partial<UserPreferences>,
   validSectorSlugs: string[],
 ): Promise<UserPreferences> {
   const clean = sanitize(next, validSectorSlugs);
-
-  const { data: auth } = await supabase.auth.getUser();
-  const userId = auth.user?.id;
-  if (!userId) {
-    // ไม่เขียนลงฐานข้อมูลเมื่อไม่มีเซสชัน
-    writeLocalPreferences(clean);
-    return clean;
-  }
-
-  const payload = {
-    user_id: userId,
-    audience_role: clean.audienceRole,
-    preferred_sectors: clean.preferredSectors,
-    preferred_district: clean.preferredDistrict,
-    reading_mode: clean.readingMode,
-    onboarding_completed: clean.onboardingCompleted,
-  };
-
-  const { error } = await supabase.from("user_preferences").upsert(payload, { onConflict: "user_id" });
-  if (error) throw error;
+  writeLocalPreferences(clean);
   return clean;
 }
 
