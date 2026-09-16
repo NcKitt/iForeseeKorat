@@ -507,7 +507,10 @@ const jsonText = (v) => {
 function checkIngestAuth(req, res) {
   const h = req.headers.authorization || "";
   const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
-  if (!process.env.INGEST_TOKEN || token !== process.env.INGEST_TOKEN) {
+  // INGEST_TOKEN may hold a comma-separated list to allow zero-downtime rotation.
+  const valid = String(process.env.INGEST_TOKEN || "")
+    .split(",").map((s) => s.trim()).filter(Boolean);
+  if (!token || !valid.includes(token)) {
     res.status(401).json({ error: "unauthorized" });
     return false;
   }
