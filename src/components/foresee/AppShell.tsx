@@ -5,8 +5,6 @@ import {
   Compass,
   Database,
   FlaskConical,
-
-  LayoutGrid,
   Menu,
   Newspaper,
   X,
@@ -21,7 +19,6 @@ import { OPEN_PILOT_LABELS, openPilotWatermark } from "@/lib/open-pilot";
 
 const nav = [
   { to: "/app", label: "ภาพรวม", icon: Newspaper },
-  { to: "/app/my-domains", label: "สรุปสำหรับฉัน", icon: LayoutGrid },
   { to: "/app/forecast", label: "ยุทธศาสตร์จากข้อมูล", icon: Compass },
   { to: "/app/archive", label: "คลังรายงาน", icon: Archive },
   { to: "/app/sources", label: "แหล่งข้อมูล", icon: Database },

@@ -2,10 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { SuggestInput } from "@/components/foresee/SuggestInput";
 import { PageHeader } from "@/components/foresee/primitives";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { PublicationActivityVisual } from "@/components/foresee/VerifiedVisualSections";
+import { sectorLabel } from "@/components/foresee/AppliedScopeSummary";
+import { useScope } from "@/lib/scope";
 import { fetchArchive, fetchSectors } from "@/lib/stories";
 
 const title = "คลังรายงานย้อนหลัง — iForesee KORAT";
@@ -43,6 +46,8 @@ function ArchivePage() {
 
   const { data, isLoading, error } = useQuery({ queryKey: ["archive"], queryFn: fetchArchive });
   const { data: sectors } = useQuery({ queryKey: ["sectors"], queryFn: fetchSectors });
+  const { effective, showAll, setShowAll, sectors: scopeSectors } = useScope();
+  const effectiveKey = effective.join("|");
 
   const headlineSuggestions = useMemo(
     () => (data ?? []).flatMap((e) => e.stories.map((s) => s.headline)).filter(Boolean),
@@ -51,6 +56,7 @@ function ArchivePage() {
 
   const editions = useMemo(() => {
     const term = q.trim();
+    const scope = effectiveKey ? effectiveKey.split("|") : [];
     return (data ?? [])
       .filter((e) => slot === "all" || e.slot === slot)
       .map((e) => ({
@@ -58,11 +64,12 @@ function ArchivePage() {
         stories: e.stories.filter(
           (s) =>
             (sector === "all" || s.sectorSlug === sector) &&
+            (scope.length === 0 || (s.sectorSlug && scope.includes(s.sectorSlug))) &&
             (term === "" || `${s.headline} ${s.dek ?? ""}`.includes(term)),
         ),
       }))
       .filter((e) => e.stories.length > 0);
-  }, [data, q, sector, slot]);
+  }, [data, q, sector, slot, effectiveKey]);
 
   return (
     <div className="space-y-6">
@@ -72,6 +79,20 @@ function ArchivePage() {
       />
 
       <PublicationActivityVisual />
+
+      {scopeSectors.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-teal/40 bg-teal/5 px-3 py-2 text-sm">
+          <span className="font-semibold text-foreground">
+            {showAll ? "กำลังแสดงทุกด้าน (ข้ามมุมมองชั่วคราว)" : "แสดงตามมุมมองที่เลือก:"}
+          </span>
+          {!showAll && (
+            <span className="text-muted-foreground">{effective.map(sectorLabel).join(" · ")}</span>
+          )}
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => setShowAll(!showAll)}>
+            {showAll ? "กรองตามมุมมอง" : "ดูทั้งหมด"}
+          </Button>
+        </div>
+      )}
 
       <div className="surface-panel grid gap-3 p-4 md:grid-cols-3">
         <div>

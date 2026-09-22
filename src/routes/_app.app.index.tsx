@@ -71,10 +71,10 @@ function AppHome() {
           <section>
             <SectionHeading
               step={2}
-              title="สรุปตามบทบาทของคุณ"
-              description="คำถามสำคัญ ข้อมูลที่พร้อมใช้ สิ่งที่ยังขาด และทางลัดที่เกี่ยวข้อง"
+              title="สรุปสำหรับฉัน (ตามบทบาทที่เลือก)"
+              description="คำถามสำคัญ ข้อมูลที่พร้อมใช้ สิ่งที่ยังขาด ทางลัด และเรื่องที่เกี่ยวกับงานของคุณ"
             />
-            <RoleDecisionBrief variant="compact" />
+            <RoleDecisionBrief variant="full" />
           </section>
 
           <section>

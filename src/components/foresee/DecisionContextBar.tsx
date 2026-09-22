@@ -3,12 +3,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, MapPin, SlidersHorizontal, UserRound } from "lucide-react";
 import { usePreferences } from "@/components/foresee/PreferenceOnboarding";
 import { sectors } from "@/lib/foresee-data";
+import { getRoleProfile } from "@/lib/role-profiles";
+import { useScope } from "@/lib/scope";
 import {
   AUDIENCE_ROLES,
   KORAT_DISTRICTS,
-  MAX_PREFERRED_SECTORS,
   emptyPreferences,
   savePreferences,
+  type AudienceRole,
   type UserPreferences,
 } from "@/lib/preferences";
 
@@ -33,6 +35,7 @@ export function DecisionContextBar() {
   const resolved = data !== undefined;
   const applied = data ?? emptyPreferences;
   const queryClient = useQueryClient();
+  const { showAll, setShowAll } = useScope();
 
   const [draft, setDraft] = useState<UserPreferences>(emptyPreferences);
   const [initialized, setInitialized] = useState(false);
@@ -65,6 +68,7 @@ export function DecisionContextBar() {
       queryClient.setQueryData(["user-preferences"], saved);
       setDraft(saved);
       dirtyRef.current = false;
+      setShowAll(false); // ใช้ตัวกรองใหม่ → ปิดโหมด "ดูทั้งหมด"
       setJustApplied(true);
       await queryClient.invalidateQueries({ queryKey: ["user-preferences"] });
     },
@@ -85,17 +89,27 @@ export function DecisionContextBar() {
   const roleLabel =
     AUDIENCE_ROLES.find((r) => r.id === draft.audienceRole)?.label ?? "ยังไม่ได้เลือกบทบาท";
   const districtLabel = draft.preferredDistrict ?? "ทั้งจังหวัด";
-  const chosen = draft.preferredSectors.slice(0, MAX_PREFERRED_SECTORS);
-  const full = chosen.length >= MAX_PREFERRED_SECTORS;
+  const chosen = draft.preferredSectors;
 
   const toggleSector = (slug: string) => {
     const has = chosen.includes(slug);
-    if (has) {
-      setDraft({ ...draft, preferredSectors: chosen.filter((s) => s !== slug) });
-      return;
-    }
-    if (full) return;
-    setDraft({ ...draft, preferredSectors: [...chosen, slug] });
+    setDraft({
+      ...draft,
+      preferredSectors: has ? chosen.filter((s) => s !== slug) : [...chosen, slug],
+    });
+  };
+
+  // เลือกมุมมอง → เลือกความสนใจทั้งหมดที่ตรงกับมุมมองนั้นอัตโนมัติ
+  const changeRole = (value: string) => {
+    const roleId = (value || null) as AudienceRole | null;
+    const profile = roleId ? getRoleProfile(roleId) : null;
+    setDraft({
+      ...draft,
+      audienceRole: roleId,
+      preferredSectors: profile
+        ? profile.prioritySectors.filter((s) => validSlugs.includes(s))
+        : draft.preferredSectors,
+    });
   };
 
   const buttonLabel = !ready
@@ -132,9 +146,7 @@ export function DecisionContextBar() {
               disabled={!ready}
               className="mt-0.5 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
               value={draft.audienceRole ?? ""}
-              onChange={(e) =>
-                setDraft({ ...draft, audienceRole: (e.target.value || null) as never })
-              }
+              onChange={(e) => changeRole(e.target.value)}
             >
               <option value="">— เลือกบทบาทของคุณ —</option>
               {AUDIENCE_ROLES.map((r) => (
@@ -172,26 +184,23 @@ export function DecisionContextBar() {
           <details className="group min-w-0 lg:relative lg:w-auto lg:shrink-0">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-teal">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-              {ready ? `ปรับความสนใจ (${chosen.length}/${MAX_PREFERRED_SECTORS})` : "กำลังโหลดการตั้งค่า…"}
+              {ready ? `ปรับความสนใจ (${chosen.length} ด้าน)` : "กำลังโหลดการตั้งค่า…"}
             </summary>
             <div className="mt-2 rounded-md border border-border bg-card p-3 lg:absolute lg:right-0 lg:z-40 lg:w-[32rem] lg:shadow-lg">
               <div className="flex flex-wrap gap-2">
                 {sectors.map((s) => {
                   const active = chosen.includes(s.slug);
-                  const disabled = !active && full;
                   return (
                     <button
                       key={s.slug}
                       type="button"
                       aria-pressed={active}
-                      disabled={disabled || !ready}
+                      disabled={!ready}
                       onClick={() => toggleSector(s.slug)}
                       className={`min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
                         active
                           ? "border-teal bg-teal text-teal-foreground"
-                          : disabled
-                            ? "cursor-not-allowed border-border text-muted-foreground opacity-60"
-                            : "border-border bg-card text-foreground hover:border-teal"
+                          : "border-border bg-card text-foreground hover:border-teal"
                       }`}
                     >
                       {s.short ?? s.name}
@@ -200,7 +209,7 @@ export function DecisionContextBar() {
                 })}
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                เลือกได้สูงสุด {MAX_PREFERRED_SECTORS} ด้าน · ต้องกด “ใช้ตัวกรองนี้” จึงจะมีผล
+                เลือกกี่ด้านก็ได้ · เลือกมุมมองด้านบนจะเลือกด้านที่เกี่ยวข้องให้อัตโนมัติ · ต้องกด “ใช้ตัวกรองนี้” จึงจะมีผล
               </p>
 
               <div className="mt-3 rounded-md border border-border bg-page p-3 text-xs leading-relaxed text-foreground">
@@ -250,6 +259,20 @@ export function DecisionContextBar() {
                 className="min-h-11 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-foreground"
               >
                 ยกเลิกการเปลี่ยนแปลง
+              </button>
+            )}
+            {applied.preferredSectors.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAll(!showAll)}
+                aria-pressed={showAll}
+                className={`min-h-11 rounded-md border px-2.5 text-xs font-semibold ${
+                  showAll
+                    ? "border-teal bg-teal text-teal-foreground"
+                    : "border-border bg-card text-foreground hover:border-teal"
+                }`}
+              >
+                {showAll ? "กรองตามมุมมอง" : "ดูทั้งหมด"}
               </button>
             )}
             <span aria-live="polite" className="contents">

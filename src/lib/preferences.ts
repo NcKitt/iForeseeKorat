@@ -39,7 +39,8 @@ export const KORAT_DISTRICTS = [
   "ปักธงชัย",
 ];
 
-export const MAX_PREFERRED_SECTORS = 3;
+// เดิมจำกัด 3 ด้าน; ปลดเป็น 14 (ครบทุกสาขา) เพื่อให้เลือกมุมมองแล้วเลือกความสนใจทั้งหมดของมุมมองนั้นได้
+export const MAX_PREFERRED_SECTORS = 14;
 
 export const emptyPreferences: UserPreferences = {
   audienceRole: null,

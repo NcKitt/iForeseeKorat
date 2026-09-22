@@ -1,14 +1,12 @@
-import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Lock } from "lucide-react";
+import { ArrowRight, Lock, Tag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/foresee/primitives";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
-import { usePreferences } from "@/components/foresee/PreferenceOnboarding";
 import { sectorLabel } from "@/components/foresee/AppliedScopeSummary";
-import { MAX_PREFERRED_SECTORS } from "@/lib/preferences";
+import { useScope, filterBySectors } from "@/lib/scope";
 import { useDemoTier } from "@/lib/demo-tier";
 import { fetchFrontPage, type StoryCard } from "@/lib/stories";
 import { tiers } from "@/lib/foresee-data";
@@ -34,6 +32,12 @@ function StoryItem({ story, lead }: { story: StoryCard; lead?: boolean }) {
           <Badge className="bg-primary text-primary-foreground">เรื่องเด่นประจำฉบับ</Badge>
         )}
         <StatusPill status={story.statusLevel as never} />
+        {story.sectorSlug && (
+          <Badge variant="outline" className="border-teal/50 text-teal">
+            <Tag className="mr-1 h-3 w-3" aria-hidden />
+            {sectorLabel(story.sectorSlug)}
+          </Badge>
+        )}
         <Badge variant="outline">รอบ {story.slot} น.</Badge>
         <DataOriginBadge isDemo={story.isDemo} />
         {!allowed && (
@@ -80,39 +84,10 @@ function StoryItem({ story, lead }: { story: StoryCard; lead?: boolean }) {
   );
 }
 
-/**
- * เก็บสถานะ “ดูทุกเรื่องชั่วคราว” ไว้นอกวงจร render (เฉพาะหน้าจอนี้ ไม่บันทึกลงฐานข้อมูลหรือ localStorage)
- * เพื่อไม่ให้ถูกล้างเมื่อคอมโพเนนต์ถูก remount หรือ query รีเฟรชโดยที่โดเมนที่ใช้จริงไม่ได้เปลี่ยน
- */
-const overrideState: { key: string | null; on: boolean } = { key: null, on: false };
-
 export function StoryFeed() {
   const { data, isLoading, error } = useQuery({ queryKey: ["front-page"], queryFn: fetchFrontPage });
-  const { data: prefs } = usePreferences();
-  const resolvedPrefs = prefs !== undefined;
-  const chosen = (prefs?.preferredSectors ?? []).slice(0, MAX_PREFERRED_SECTORS);
-  const appliedKey = chosen.join("|");
-
-  const [showAll, setShowAll] = useState(() => overrideState.key === appliedKey && overrideState.on);
-
-  // รีเซ็ตเฉพาะเมื่อชุดโดเมนที่ “ใช้แล้ว” เปลี่ยนจริง ไม่ใช่เพราะ rerender/refetch/remount
-  useEffect(() => {
-    if (!resolvedPrefs) return;
-    if (overrideState.key !== appliedKey) {
-      overrideState.key = appliedKey;
-      overrideState.on = false;
-      setShowAll(false);
-    } else if (overrideState.on !== showAll) {
-      setShowAll(overrideState.on);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedPrefs, appliedKey]);
-
-  const enableOverride = (on: boolean) => {
-    overrideState.key = appliedKey;
-    overrideState.on = on;
-    setShowAll(on);
-  };
+  // ขอบเขตร่วมทั้งเว็บ: ความสนใจที่เลือก + ปุ่ม "ดูทั้งหมด" ที่แถบมุมมอง
+  const { sectors: chosen, showAll, setShowAll } = useScope();
 
   if (isLoading) {
     return <p className="text-sm text-muted-foreground">กำลังโหลดฉบับล่าสุด…</p>;
@@ -133,10 +108,9 @@ export function StoryFeed() {
     );
   }
 
-  const scoped =
-    chosen.length > 0 ? stories.filter((s) => s.sectorSlug && chosen.includes(s.sectorSlug)) : stories;
+  const matched = filterBySectors(stories, chosen);
   const overriding = chosen.length > 0 && showAll;
-  const shown = overriding ? stories : scoped;
+  const shown = overriding ? stories : matched;
 
   return (
     <div className="space-y-3">
@@ -147,7 +121,7 @@ export function StoryFeed() {
       ) : (
         <p className="text-xs font-semibold text-muted-foreground" aria-live="polite">
           กำลังแสดงฉบับล่าสุดตาม {chosen.length} โดเมนที่เลือก: {chosen.map(sectorLabel).join(" · ")} ·
-          ตรงกับโดเมนที่เลือก {scoped.length} จาก {stories.length} เรื่อง
+          ตรงกับโดเมนที่เลือก {matched.length} จาก {stories.length} เรื่อง
           {overriding && (
             <span className="ml-1 rounded-sm bg-amber-bg px-1.5 py-0.5 text-amber">
               กำลังแสดงทุกเรื่องของฉบับล่าสุดชั่วคราว ({stories.length} เรื่อง) — เฉพาะหน้าจอนี้ ไม่ได้เปลี่ยนการตั้งค่าที่บันทึกไว้
@@ -157,7 +131,7 @@ export function StoryFeed() {
       )}
 
       {overriding && (
-        <Button size="sm" variant="outline" onClick={() => enableOverride(false)}>
+        <Button size="sm" variant="outline" onClick={() => setShowAll(false)}>
           กลับไปใช้โดเมนที่เลือก
         </Button>
       )}
@@ -165,8 +139,8 @@ export function StoryFeed() {
       {shown.length === 0 ? (
         <div className="rounded-md border border-border p-4 text-sm text-muted-foreground">
           <p>ฉบับล่าสุดยังไม่มีเรื่องที่ตรงกับโดเมนที่เลือก</p>
-          <Button size="sm" variant="outline" className="mt-2" onClick={() => enableOverride(true)}>
-            ดูทุกเรื่องของฉบับนี้ (เฉพาะหน้าจอนี้ ไม่บันทึก)
+          <Button size="sm" variant="outline" className="mt-2" onClick={() => setShowAll(true)}>
+            ดูทุกเรื่องของฉบับนี้ (ชั่วคราว ไม่บันทึก)
           </Button>
         </div>
       ) : (
