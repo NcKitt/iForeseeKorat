@@ -692,6 +692,24 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
   }
 }));
 
+// ---- public feedback (comment box) — stored only, read later via SQL ----
+app.post("/api/feedback", express.json({ limit: "64kb" }), wrap(async (req, res) => {
+  const b = req.body || {};
+  const message = typeof b.message === "string" ? b.message.trim() : "";
+  if (message.length < 2) return res.status(400).json({ error: "empty_message" });
+  if (message.length > 8000) return res.status(400).json({ error: "too_long" });
+  const page = typeof b.page === "string" ? b.page.slice(0, 255) : null;
+  const role = typeof b.audience_role === "string" ? b.audience_role.slice(0, 64) : null;
+  const contact = typeof b.contact === "string" && b.contact.trim() ? b.contact.trim().slice(0, 255) : null;
+  const context = b.context && typeof b.context === "object" ? JSON.stringify(b.context) : null;
+  const ua = String(req.headers["user-agent"] || "").slice(0, 512);
+  await writer.query(
+    `INSERT INTO feedback (id, message, page, audience_role, contact, context, user_agent)
+     VALUES (?,?,?,?,?, CAST(? AS JSON), ?)`,
+    [randomUUID(), message, page, role, contact, context, ua]);
+  ok(res, { ok: true });
+}));
+
 app.use((_req, res) => res.status(404).json({ error: "not_found" }));
 
 app.listen(PORT, "127.0.0.1", () => console.log(`iforesee read-api on 127.0.0.1:${PORT}`));
