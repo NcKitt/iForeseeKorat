@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { SuggestInput } from "@/components/foresee/SuggestInput";
 
 import { ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -121,6 +122,10 @@ function SourcesPage() {
   const sources = data ?? [];
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<"all" | "primary" | "secondary">("all");
+  const sourceSuggestions = useMemo(
+    () => sources.flatMap((s) => [s.name, s.owner, s.code]).filter((v): v is string => Boolean(v)),
+    [sources],
+  );
 
   const needle = q.trim().toLowerCase();
   const filtered = sources.filter((s) => {
@@ -158,14 +163,16 @@ function SourcesPage() {
               <label htmlFor="source-search" className="text-xs font-semibold text-muted-foreground">
                 ค้นหา รหัส ชื่อ หรือเจ้าของข้อมูล
               </label>
-              <input
-                id="source-search"
-                type="search"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="เช่น กรมอุตุนิยมวิทยา"
-                className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground"
-              />
+              <div className="mt-1">
+                <SuggestInput
+                  id="source-search"
+                  value={q}
+                  onChange={setQ}
+                  suggestions={sourceSuggestions}
+                  placeholder="เช่น กรมอุตุนิยมวิทยา"
+                  ariaLabel="ค้นหา รหัส ชื่อ หรือเจ้าของข้อมูล"
+                />
+              </div>
             </div>
             <div>
               <span className="text-xs font-semibold text-muted-foreground">ประเภทแหล่งข้อมูล</span>

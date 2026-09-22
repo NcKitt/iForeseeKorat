@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { SuggestInput } from "@/components/foresee/SuggestInput";
 import { ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { AiDisclosureCard } from "@/components/foresee/cards";
@@ -85,6 +86,11 @@ function MethodsPage() {
   const live = data ?? [];
   const [q, setQ] = useState("");
 
+  const methodSuggestions = useMemo(
+    () => live.flatMap((m) => [m.nameTh, m.code]).filter((s): s is string => Boolean(s)),
+    [live],
+  );
+
   const needle = q.trim().toLowerCase();
   const filtered = live.filter((m) =>
     !needle
@@ -108,14 +114,16 @@ function MethodsPage() {
             <label htmlFor="method-search" className="text-xs font-semibold text-muted-foreground">
               ค้นหารหัสวิธี ชื่อ หรืออัลกอริทึม
             </label>
-            <input
-              id="method-search"
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="เช่น MC-SPEAR-01 หรือ spearman"
-              className="mt-1 min-h-11 w-full rounded-md border border-border bg-card px-3 text-sm text-foreground"
-            />
+            <div className="mt-1">
+              <SuggestInput
+                id="method-search"
+                value={q}
+                onChange={setQ}
+                suggestions={methodSuggestions}
+                placeholder="เช่น MC-SPEAR-01 หรือ spearman"
+                ariaLabel="ค้นหารหัสวิธี ชื่อ หรืออัลกอริทึม"
+              />
+            </div>
             <p aria-live="polite" className="mt-1 text-xs text-muted-foreground">
               แสดง {filtered.length} จาก {live.length} Method Card
             </p>

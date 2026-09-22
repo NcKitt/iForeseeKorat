@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { SuggestInput } from "@/components/foresee/SuggestInput";
 import { PageHeader } from "@/components/foresee/primitives";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { PublicationActivityVisual } from "@/components/foresee/VerifiedVisualSections";
@@ -44,6 +44,11 @@ function ArchivePage() {
   const { data, isLoading, error } = useQuery({ queryKey: ["archive"], queryFn: fetchArchive });
   const { data: sectors } = useQuery({ queryKey: ["sectors"], queryFn: fetchSectors });
 
+  const headlineSuggestions = useMemo(
+    () => (data ?? []).flatMap((e) => e.stories.map((s) => s.headline)).filter(Boolean),
+    [data],
+  );
+
   const editions = useMemo(() => {
     const term = q.trim();
     return (data ?? [])
@@ -73,13 +78,16 @@ function ArchivePage() {
           <label htmlFor="q" className="text-xs font-medium text-muted-foreground">
             ค้นหา
           </label>
-          <Input
-            id="q"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="ค้นหาจากพาดหัวหรือความนำ"
-            className="mt-1"
-          />
+          <div className="mt-1">
+            <SuggestInput
+              id="q"
+              value={q}
+              onChange={setQ}
+              suggestions={headlineSuggestions}
+              placeholder="ค้นหาจากพาดหัวหรือความนำ"
+              ariaLabel="ค้นหาจากพาดหัวหรือความนำ"
+            />
+          </div>
         </div>
         <div>
           <label htmlFor="sector" className="text-xs font-medium text-muted-foreground">
