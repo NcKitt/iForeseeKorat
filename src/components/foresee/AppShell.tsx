@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Archive,
@@ -32,10 +32,31 @@ const nav = [
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const watermark = openPilotWatermark();
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Track the sticky header's real height so the sticky sidebar can sit exactly
+  // below it at any viewport width (the header wraps/changes height responsively).
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const apply = () =>
+      document.documentElement.style.setProperty("--app-header-h", `${el.offsetHeight}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    window.addEventListener("resize", apply);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", apply);
+    };
+  }, []);
 
   return (
     <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-30 border-b border-border bg-primary text-primary-foreground">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-30 border-b border-border bg-primary text-primary-foreground"
+      >
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
           <Button
             variant="ghost"
@@ -69,7 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <aside
           className={`${
             open ? "block" : "hidden"
-          } w-full shrink-0 border-b border-border bg-primary p-3 text-primary-foreground lg:block lg:w-64 lg:border-b-0 lg:border-r`}
+          } w-full shrink-0 border-b border-border bg-primary p-3 text-primary-foreground lg:sticky lg:top-[var(--app-header-h,140px)] lg:block lg:h-[calc(100dvh_-_var(--app-header-h,140px))] lg:w-64 lg:self-start lg:overflow-y-auto lg:border-b-0 lg:border-r`}
         >
           <nav className="flex flex-col gap-1" aria-label="เมนูหลัก">
             {nav.map((item) => (

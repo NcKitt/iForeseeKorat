@@ -15,6 +15,7 @@ import { LiveDashboardVisuals } from "@/components/foresee/LiveDashboardVisuals"
 import { DistrictSituationSection } from "@/components/foresee/VerifiedVisualSections";
 import { RoleDecisionBrief } from "@/components/foresee/RoleDecisionBrief";
 import { AppliedScopeSummary } from "@/components/foresee/AppliedScopeSummary";
+import { FeedbackBox } from "@/components/foresee/FeedbackBox";
 
 const title = "หน้าหลักผู้บริหาร — iForesee KORAT";
 const description =
@@ -57,11 +58,7 @@ function AppHome() {
         <NoVerifiedData note="ยังไม่มีฉบับที่เผยแพร่แล้วในระบบ หน้านี้จะแสดงเนื้อหาเมื่อมีฉบับจริงที่เผยแพร่แล้วและผ่านเกณฑ์ตรวจสอบของระบบเท่านั้น" />
       ) : (
         <>
-          {/* มุมมองแรก: สถานะข้อมูล + แถบตัดสินใจ 3 ช่องตามบทบาท */}
-          <DataStatusPanel />
-          <DecisionStrip />
-
-          {/* รายละเอียดถัดไป: หน้าหนึ่งเต็ม */}
+          {/* ผู้ใช้อยากเห็นข่าวก่อน: หน้าหนึ่งเต็มขึ้นบนสุด (กล่องสถานะย้ายไปล่างสุด) */}
           <section>
             <SectionHeading
               step={1}
@@ -132,6 +129,12 @@ function AppHome() {
             </div>
           </section>
 
+          {/* กล่องสถานะ/แถบตัดสินใจ ย้ายมาไว้ล่างสุด (ตาม feedback ให้เห็นข่าวก่อน) */}
+          <section aria-label="สถานะข้อมูลและมุมตัดสินใจ" className="space-y-3">
+            <DataStatusPanel />
+            <DecisionStrip />
+          </section>
+
           <nav aria-label="ความโปร่งใส" className="flex flex-wrap gap-3">
             <Link
               to="/app/sources"
@@ -146,6 +149,8 @@ function AppHome() {
               วิธีวิเคราะห์ (Method Cards)
             </Link>
           </nav>
+
+          <FeedbackBox />
         </>
       )}
     </>
