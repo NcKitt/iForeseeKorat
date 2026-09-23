@@ -116,15 +116,15 @@ export function StoryFeed() {
     <div className="space-y-3">
       {chosen.length === 0 ? (
         <p className="text-xs font-semibold text-muted-foreground">
-          ยังไม่ได้จำกัดด้วยโดเมน — แสดงทุกเรื่องของฉบับล่าสุด ({stories.length} เรื่อง)
+          ยังไม่ได้จำกัดด้วยโดเมน — แสดงข่าวเด่นล่าสุด ({stories.length} เรื่อง)
         </p>
       ) : (
         <p className="text-xs font-semibold text-muted-foreground" aria-live="polite">
-          กำลังแสดงฉบับล่าสุดตาม {chosen.length} โดเมนที่เลือก: {chosen.map(sectorLabel).join(" · ")} ·
+          กำลังแสดงข่าวเด่นล่าสุดตาม {chosen.length} โดเมนที่เลือก: {chosen.map(sectorLabel).join(" · ")} ·
           ตรงกับโดเมนที่เลือก {matched.length} จาก {stories.length} เรื่อง
           {overriding && (
             <span className="ml-1 rounded-sm bg-amber-bg px-1.5 py-0.5 text-amber">
-              กำลังแสดงทุกเรื่องของฉบับล่าสุดชั่วคราว ({stories.length} เรื่อง) — เฉพาะหน้าจอนี้ ไม่ได้เปลี่ยนการตั้งค่าที่บันทึกไว้
+              กำลังแสดงทุกเรื่องล่าสุดชั่วคราว ({stories.length} เรื่อง) — เฉพาะหน้าจอนี้ ไม่ได้เปลี่ยนการตั้งค่าที่บันทึกไว้
             </span>
           )}
         </p>
@@ -138,9 +138,9 @@ export function StoryFeed() {
 
       {shown.length === 0 ? (
         <div className="rounded-md border border-border p-4 text-sm text-muted-foreground">
-          <p>ฉบับล่าสุดยังไม่มีเรื่องที่ตรงกับโดเมนที่เลือก</p>
+          <p>ยังไม่มีข่าวล่าสุดที่ตรงกับโดเมนที่เลือก</p>
           <Button size="sm" variant="outline" className="mt-2" onClick={() => setShowAll(true)}>
-            ดูทุกเรื่องของฉบับนี้ (ชั่วคราว ไม่บันทึก)
+            ดูทุกข่าวล่าสุด (ชั่วคราว ไม่บันทึก)
           </Button>
         </div>
       ) : (

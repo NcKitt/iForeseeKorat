@@ -172,13 +172,23 @@ app.get("/api/health", wrap(async (_req, res) => {
 }));
 
 app.get("/api/front-page", wrap(async (_req, res) => {
-  const ed = await latestEdition();
-  if (!ed) return ok(res, []);
+  // แสดงข่าวเด่นล่าสุดข้ามฉบับ: ฉบับล่าสุดขึ้นก่อน แล้วต่อด้วยเรื่องล่าสุดของฉบับก่อน ๆ
+  // (เดิมจำกัดเฉพาะฉบับล่าสุดฉบับเดียว ทำให้หน้าหนึ่งว่างเมื่อฉบับนั้นมีเรื่องเดียว)
   const rows = await q(
     `SELECT ${REPORT_COLS} FROM reports r JOIN editions e ON e.id=r.edition_id
-     WHERE r.edition_id=? AND ${PUB_REPORT} AND ${PUB_EDITION}
-     ORDER BY r.sort_order ASC LIMIT 40`, [ed.id]);
-  ok(res, rows.map(toCard));
+     WHERE ${PUB_REPORT} AND ${PUB_EDITION}
+     ORDER BY e.edition_date DESC, e.slot DESC, r.sort_order ASC LIMIT 12`);
+  const cards = rows.map(toCard);
+  // คงเรื่องเด่น (lead) ไว้เพียงเรื่องเดียว = เรื่องล่าสุดสุด เพื่อให้เลย์เอาต์ hero ไม่ซ้ำ
+  let leadSeen = false;
+  for (const c of cards) {
+    if (c.kind === "lead") {
+      if (leadSeen) c.kind = "story";
+      else leadSeen = true;
+    }
+  }
+  if (!leadSeen && cards.length) cards[0].kind = "lead";
+  ok(res, cards);
 }));
 
 app.get("/api/archive", wrap(async (_req, res) => {
