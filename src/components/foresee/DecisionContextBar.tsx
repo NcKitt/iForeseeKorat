@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, SlidersHorizontal, UserRound } from "lucide-react";
+import { Check, MapPin, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { usePreferences } from "@/components/foresee/PreferenceOnboarding";
 import { sectors } from "@/lib/foresee-data";
 import { getRoleProfile } from "@/lib/role-profiles";
@@ -42,6 +42,27 @@ export function DecisionContextBar() {
   const initializedRef = useRef(false);
   const dirtyRef = useRef(false);
   const [justApplied, setJustApplied] = useState(false);
+
+  // ป็อปโอเวอร์ "ปรับความสนใจ" — คุมด้วย state เอง (แทน <details> เดิม) เพื่อให้ปิดได้จริง
+  const [interestOpen, setInterestOpen] = useState(false);
+  const interestRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!interestOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      if (interestRef.current && !interestRef.current.contains(e.target as Node)) {
+        setInterestOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInterestOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [interestOpen]);
 
   // ครั้งแรกที่ข้อมูลจริงมาถึง ให้คัดลอกเข้าร่างเสมอหนึ่งครั้ง จากนั้นจึงไม่ทับร่างที่ผู้ใช้กำลังแก้อยู่
   useEffect(() => {
@@ -181,12 +202,30 @@ export function DecisionContextBar() {
             </select>
           </div>
 
-          <details className="group min-w-0 lg:relative lg:w-auto lg:shrink-0">
-            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-teal">
+          <div ref={interestRef} className="relative min-w-0 lg:w-auto lg:shrink-0">
+            <button
+              type="button"
+              onClick={() => setInterestOpen((v) => !v)}
+              aria-expanded={interestOpen}
+              aria-haspopup="dialog"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-teal lg:w-auto"
+            >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
               {ready ? `ปรับความสนใจ (${chosen.length} ด้าน)` : "กำลังโหลดการตั้งค่า…"}
-            </summary>
+            </button>
+            {interestOpen && (
             <div className="mt-2 rounded-md border border-border bg-card p-3 lg:absolute lg:right-0 lg:z-40 lg:w-[32rem] lg:shadow-lg">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-foreground">เลือกด้านที่สนใจ</p>
+                <button
+                  type="button"
+                  onClick={() => setInterestOpen(false)}
+                  aria-label="ปิด"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:border-teal hover:text-foreground"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {sectors.map((s) => {
                   const active = chosen.includes(s.slug);
@@ -237,7 +276,8 @@ export function DecisionContextBar() {
                 </ul>
               </div>
             </div>
-          </details>
+            )}
+          </div>
 
           <div className="flex min-w-0 flex-wrap items-center gap-2 lg:ml-auto lg:shrink-0">
             <button
