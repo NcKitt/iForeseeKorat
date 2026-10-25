@@ -21,6 +21,7 @@ export type MeasureDim =
   | "population"
   | "industry"
   | "agriculture"
+  | "tourism"
   | "services"
   | "pressure";
 
@@ -127,7 +128,16 @@ export const MEASURE_SPECS: MeasureSpec[] = [
     denominator: "district-area-sqkm",
     dimension: "agriculture",
   },
-  // บริการและท่องเที่ยว
+  // ท่องเที่ยว — ใช้จำนวนแหล่งท่องเที่ยวเป็นหลัก เพราะผู้มาเยือนไม่ใช่ประชากรทะเบียน
+  // ค่าต่อหัวอย่างเดียวจะกดอำเภอที่ประชากรมากแต่เป็นปลายทางหลัก (เช่น ปากช่อง) ลงไปกลางตาราง
+  {
+    key: "attractions-count",
+    label: "แหล่งท่องเที่ยวที่ขึ้นทะเบียน",
+    unit: "แห่ง",
+    numerator: "registered-tourist-attraction-count",
+    dimension: "tourism",
+    opportunity: true,
+  },
   {
     key: "attractions-per-100k",
     label: "แหล่งท่องเที่ยวที่ขึ้นทะเบียนต่อประชากรแสนคน",
@@ -135,9 +145,9 @@ export const MEASURE_SPECS: MeasureSpec[] = [
     numerator: "registered-tourist-attraction-count",
     denominator: "registered-population-total",
     factor: 100000,
-    dimension: "services",
-    opportunity: true,
+    dimension: "tourism",
   },
+  // บริการสุขภาพ
   {
     key: "health-facilities-per-10k",
     label: "สถานพยาบาลต่อประชากรหมื่นคน",
@@ -201,7 +211,8 @@ export const DIMENSION_LABELS: Record<MeasureDim, string> = {
   population: "ประชากรและแรงงาน",
   industry: "ฐานอุตสาหกรรม",
   agriculture: "ฐานเกษตร",
-  services: "บริการ/ท่องเที่ยว",
+  tourism: "ท่องเที่ยว",
+  services: "บริการสุขภาพ",
   pressure: "แรงกดดันและความเสี่ยง",
 };
 
@@ -209,6 +220,7 @@ export const DIMENSION_ORDER: MeasureDim[] = [
   "population",
   "industry",
   "agriculture",
+  "tourism",
   "services",
   "pressure",
 ];

@@ -91,7 +91,8 @@ function LeadStory({ story }: { story: StoryCard }) {
 }
 
 /** แถวข่าวแบบกะทัดรัด: ด้าน · เวลา แล้วพาดหัว แตะทั้งแถวเพื่ออ่าน */
-function StoryRow({ story }: { story: StoryCard }) {
+/** แถวข่าวแบบกะทัดรัด ใช้ร่วมกับหน้าคลังและหน้าด้าน (หน้าด้านซ่อนชื่อด้านที่ซ้ำ) */
+export function StoryRow({ story, hideSector = false }: { story: StoryCard; hideSector?: boolean }) {
   return (
     <li className="border-b border-border last:border-b-0">
       <Link
@@ -102,8 +103,12 @@ function StoryRow({ story }: { story: StoryCard }) {
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {story.statusLevel === "urgent" && <StatusPill status="urgent" className="px-2 py-0.5" />}
-            {story.sectorSlug && <span>{sectorLabel(story.sectorSlug)}</span>}
-            <span aria-hidden>·</span>
+            {story.sectorSlug && !hideSector && (
+              <>
+                <span>{sectorLabel(story.sectorSlug)}</span>
+                <span aria-hidden>·</span>
+              </>
+            )}
             <span>{formatShort(story.asOf)}</span>
           </span>
           <span className="mt-1 block font-semibold leading-snug text-foreground">{story.headline}</span>

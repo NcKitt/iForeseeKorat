@@ -261,6 +261,9 @@ export function DistrictStrategicProfile({
                   )}
                   <p className="mt-1.5 text-xs text-muted-foreground">
                     {risk && r ? "ยิ่งอันดับต้น ยิ่งมีแรงกดดันสูง · " : ""}
+                    {r && r.of < districts.length
+                      ? `เทียบเฉพาะ ${r.of} อำเภอที่มีข้อมูล · `
+                      : ""}
                     ใช้ข้อมูล {dim.available}/{dim.total} รายการ
                   </p>
                 </li>

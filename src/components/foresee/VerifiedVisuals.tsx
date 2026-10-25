@@ -110,7 +110,7 @@ export function VerifiedVisualizationFrame({
   children: ReactNode;
 }) {
   return (
-    <figure className="surface-panel m-0 p-4 sm:p-5">
+    <figure className="surface-panel m-0 min-w-0 p-4 sm:p-5">
       <figcaption className="flex flex-wrap items-start gap-2">
         <h3 className="w-full min-w-0 text-base font-bold text-foreground sm:w-auto sm:flex-1">{title}</h3>
         {badge}
