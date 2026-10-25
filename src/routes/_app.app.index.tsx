@@ -8,6 +8,7 @@ import {
   SectionHeading,
 } from "@/components/foresee/primitives";
 import { StoryFeed } from "@/components/foresee/StoryFeed";
+import { OverviewRail } from "@/components/foresee/OverviewRail";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { DataStatusPanel, FreshnessNotice } from "@/components/foresee/DataStatusPanel";
 import { DecisionStrip } from "@/components/foresee/DecisionStrip";
@@ -59,14 +60,18 @@ function AppHome() {
       ) : (
         <>
           {/* ผู้ใช้อยากเห็นข่าวก่อน: หน้าหนึ่งเต็มขึ้นบนสุด (กล่องสถานะย้ายไปล่างสุด) */}
-          <section>
-            <SectionHeading
-              step={1}
-              title="หน้าหนึ่ง — ข่าวเด่นล่าสุด"
-              description="แตะเรื่องที่สนใจเพื่ออ่านเต็ม พร้อมแหล่งที่มา"
-            />
-            <StoryFeed />
-          </section>
+          {/* จอคอม: ข่าวคอลัมน์หลัก + คอลัมน์ขวา (อำเภอของฉัน · สถานะ · เกี่ยวกับข้อมูล) */}
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
+            <section className="min-w-0">
+              <SectionHeading
+                step={1}
+                title="หน้าหนึ่ง — ข่าวเด่นล่าสุด"
+                description="แตะเรื่องที่สนใจเพื่ออ่านเต็ม พร้อมแหล่งที่มา"
+              />
+              <StoryFeed />
+            </section>
+            <OverviewRail />
+          </div>
 
           <section>
             <SectionHeading

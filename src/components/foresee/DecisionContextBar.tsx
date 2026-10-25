@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, MapPin, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { Check, MapPin, SlidersHorizontal, UserRound, X } from "lucide-react";
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
 import { usePreferences } from "@/components/foresee/PreferenceOnboarding";
 import { sectors } from "@/lib/foresee-data";
 import { getRoleProfile } from "@/lib/role-profiles";
@@ -42,7 +50,7 @@ export function DecisionContextBar() {
   const initializedRef = useRef(false);
   const dirtyRef = useRef(false);
   const [justApplied, setJustApplied] = useState(false);
-  // บนมือถือย่อแถบเหลือปุ่มสรุปบรรทัดเดียว (เดิมสูง ~250px ค้างบนจอ) แตะเพื่อเปิดแก้ไข
+  // บนมือถือย่อแถบเหลือปุ่มสรุปบรรทัดเดียว (เดิมสูง ~250px ค้างบนจอ) แตะเพื่อเปิดแผ่นแก้ไขจากด้านล่าง
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // ป็อปโอเวอร์ "ปรับความสนใจ" — คุมด้วย state เอง (แทน <details> เดิม) เพื่อให้ปิดได้จริง
@@ -164,11 +172,11 @@ export function DecisionContextBar() {
           apply();
         }}
       >
+        {/* มือถือ: บรรทัดสรุปเดียว แตะแล้วเปิดแผ่นเลือกมุมมองจากด้านล่าง */}
         <button
           type="button"
-          onClick={() => setMobileOpen((v) => !v)}
-          aria-expanded={mobileOpen}
-          aria-controls="context-fields"
+          onClick={() => setMobileOpen(true)}
+          aria-haspopup="dialog"
           className="flex min-h-11 w-full items-center gap-2 text-left text-sm lg:hidden"
         >
           <SlidersHorizontal className="h-4 w-4 shrink-0 text-teal" aria-hidden />
@@ -176,21 +184,12 @@ export function DecisionContextBar() {
           <span className="min-w-0 flex-1 truncate font-bold text-foreground">
             {ready ? appliedSummary : "กำลังโหลด…"}
           </span>
-          {dirty && (
-            <span className="shrink-0 rounded-sm bg-amber-bg px-1.5 py-0.5 text-xs font-semibold text-amber">
-              ยังไม่ได้ใช้
-            </span>
-          )}
-          <ChevronDown
-            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${mobileOpen ? "rotate-180" : ""}`}
-            aria-hidden
-          />
+          <span className="shrink-0 rounded-md border border-border bg-card px-2 py-1 text-xs font-semibold text-teal">
+            เปลี่ยน
+          </span>
         </button>
 
-        <div
-          id="context-fields"
-          className={`${mobileOpen ? "flex" : "hidden"} max-h-[70dvh] flex-col gap-2 overflow-y-auto pb-2 lg:flex lg:max-h-none lg:flex-row lg:items-end lg:gap-4 lg:overflow-visible lg:pb-0`}
-        >
+        <div className="hidden lg:flex lg:flex-row lg:items-end lg:gap-4">
           <div className="min-w-0 lg:max-w-sm lg:flex-1">
             <label
               htmlFor="context-role"
@@ -368,6 +367,146 @@ export function DecisionContextBar() {
           </div>
         </div>
       </form>
+
+      <Drawer
+        open={mobileOpen}
+        shouldScaleBackground={false}
+        onOpenChange={(open) => {
+          // ปิดแผ่นโดยไม่กดบันทึก = ยกเลิกร่าง เพื่อให้บรรทัดสรุปตรงกับค่าที่ใช้อยู่จริง
+          if (!open && dirty) cancel();
+          setMobileOpen(open);
+        }}
+      >
+        <DrawerContent className="max-h-[88dvh]">
+          <form
+            className="flex min-h-0 flex-1 flex-col"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (dirty) apply();
+              else setMobileOpen(false);
+            }}
+          >
+            <DrawerHeader className="flex items-center justify-between gap-2 border-b border-border pb-3 text-left">
+              <DrawerTitle>มุมมองของฉัน</DrawerTitle>
+              <DrawerClose
+                aria-label="ปิด"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-5 w-5" aria-hidden />
+              </DrawerClose>
+            </DrawerHeader>
+            <DrawerDescription className="sr-only">
+              เลือกบทบาท อำเภอ และด้านที่สนใจ เพื่อจัดลำดับและกรองข่าวที่แสดง
+            </DrawerDescription>
+
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
+              <fieldset>
+                <legend className="text-sm font-bold text-foreground">ฉันคือ</legend>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  เลือกแล้วระบบเลือกด้านที่เกี่ยวข้องให้อัตโนมัติ ปรับเพิ่มลดได้ด้านล่าง
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {AUDIENCE_ROLES.map((r) => {
+                    const active = draft.audienceRole === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={!ready}
+                        onClick={() => changeRole(active ? "" : r.id)}
+                        className={`min-h-11 rounded-md px-3 text-sm ${
+                          active
+                            ? "border-2 border-teal bg-teal/10 font-bold text-foreground"
+                            : "border border-border bg-card font-medium text-foreground"
+                        }`}
+                      >
+                        {r.label.split(" / ").slice(0, 2).join(" / ")}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div>
+                <label htmlFor="sheet-district" className="text-sm font-bold text-foreground">
+                  อำเภอ <span className="text-xs font-medium text-muted-foreground">— ครบ 32 อำเภอ</span>
+                </label>
+                <select
+                  id="sheet-district"
+                  disabled={!ready}
+                  className="mt-2 min-h-12 w-full rounded-md border border-border bg-card px-3 text-base font-semibold text-foreground"
+                  value={draft.preferredDistrict ?? ""}
+                  onChange={(e) => setDraft({ ...draft, preferredDistrict: e.target.value || null })}
+                >
+                  <option value="">ทั้งจังหวัด</option>
+                  {KORAT_DISTRICTS.filter((d) => d !== "ทั้งจังหวัด").map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <fieldset>
+                <div className="flex items-baseline justify-between">
+                  <legend className="text-sm font-bold text-foreground">สนใจด้าน</legend>
+                  <span className="text-xs text-muted-foreground">
+                    {chosen.length > 0 ? `เลือกแล้ว ${chosen.length} ด้าน` : "ไม่เลือก = ทุกด้าน"}
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {sectors.map((s) => {
+                    const active = chosen.includes(s.slug);
+                    return (
+                      <button
+                        key={s.slug}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={!ready}
+                        onClick={() => toggleSector(s.slug)}
+                        className={`min-h-11 rounded-full border px-3 text-sm ${
+                          active
+                            ? "border-teal bg-teal font-semibold text-teal-foreground"
+                            : "border-border bg-card font-medium text-foreground"
+                        }`}
+                      >
+                        {s.short ?? s.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              {mutation.isError && (
+                <p role="alert" className="rounded-md bg-risk-bg px-3 py-2 text-sm font-semibold text-risk">
+                  บันทึกไม่สำเร็จ กรุณากดลองใหม่อีกครั้ง
+                </p>
+              )}
+            </div>
+
+            <div className="flex gap-2 border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() =>
+                  setDraft({ ...draft, audienceRole: null, preferredDistrict: null, preferredSectors: [] })
+                }
+                className="min-h-12 rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground"
+              >
+                ล้าง
+              </button>
+              <button
+                type="submit"
+                disabled={!ready || mutation.isPending}
+                className="min-h-12 flex-1 rounded-md bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-60"
+              >
+                {mutation.isPending ? "กำลังบันทึก…" : dirty ? "บันทึกมุมมอง" : "เสร็จ"}
+              </button>
+            </div>
+          </form>
+        </DrawerContent>
+      </Drawer>
     </section>
   );
 }
