@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { PageHeader } from "@/components/foresee/primitives";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { SegmentedTabs, TabPanel } from "@/components/foresee/SegmentedTabs";
@@ -91,28 +92,6 @@ function StrategicIntelligencePage() {
 
       {data && summary && (
         <>
-          <section
-            aria-label="สรุปภายใน 10 วินาที"
-            className="surface-panel grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            <Stat label="อำเภอในทะเบียน" value={`${summary.districts} อำเภอ`} />
-            <Stat
-              label="ตัวชี้วัดที่ยืนยันแล้วในระบบ"
-              value={`${summary.indicators} รายการ`}
-              note={`ใช้ในหน้านี้ ${summary.usedIndicators} รายการ`}
-            />
-            <Stat
-              label="การวัดที่ใช้วิเคราะห์"
-              value={`${summary.measures} รายการ`}
-              note={`เป็นค่าที่คำนวณขึ้น ${summary.derived} รายการ`}
-            />
-            <Stat
-              label="การวัดที่ครอบคลุมครบทุกอำเภอ"
-              value={`${summary.full}/${summary.measures}`}
-              note="ที่เหลือคงสถานะไม่มีข้อมูล ไม่ใช่ศูนย์"
-            />
-          </section>
-
           {measures.length === 0 ? (
             <NoVerifiedData note="ยังไม่มีการวัดที่ผ่านเกณฑ์สำหรับการวิเคราะห์เชิงยุทธศาสตร์ ระบบจะไม่สร้างค่าใด ๆ ขึ้นเอง" />
           ) : (
@@ -146,10 +125,35 @@ function StrategicIntelligencePage() {
         </>
       )}
 
-      <section aria-labelledby="strategic-methods" className="surface-panel space-y-3 p-4 sm:p-5">
-        <h2 id="strategic-methods" className="text-lg font-bold text-foreground">
-          วิธีการและข้อจำกัด
-        </h2>
+      {/* รายละเอียดเชิงเทคนิค (สถิติชุดข้อมูล รหัสวิธี ชื่ออัลกอริทึม) พับไว้สำหรับนักวิเคราะห์ */}
+      <details className="surface-panel group">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 sm:px-5">
+          <h2 id="strategic-methods" className="text-base font-bold text-foreground">
+            วิธีการและข้อจำกัด (สำหรับนักวิเคราะห์)
+          </h2>
+          <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="space-y-3 border-t border-border p-4 sm:p-5">
+        {summary && (
+          <div className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="อำเภอในทะเบียน" value={`${summary.districts} อำเภอ`} />
+            <Stat
+              label="ตัวชี้วัดที่ยืนยันแล้วในระบบ"
+              value={`${summary.indicators} รายการ`}
+              note={`ใช้ในหน้านี้ ${summary.usedIndicators} รายการ`}
+            />
+            <Stat
+              label="การวัดที่ใช้วิเคราะห์"
+              value={`${summary.measures} รายการ`}
+              note={`เป็นค่าที่คำนวณขึ้น ${summary.derived} รายการ`}
+            />
+            <Stat
+              label="การวัดที่ครอบคลุมครบทุกอำเภอ"
+              value={`${summary.full}/${summary.measures}`}
+              note="ที่เหลือคงสถานะไม่มีข้อมูล"
+            />
+          </div>
+        )}
         <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-foreground">
           <li>
             <span className="font-semibold">MC-PCTL-01</span> — เปอร์เซ็นไทล์ภายในจังหวัดด้วยอันดับเฉลี่ยเมื่อค่าเท่ากัน
@@ -186,7 +190,8 @@ function StrategicIntelligencePage() {
             ทะเบียนแหล่งข้อมูล
           </Link>
         </nav>
-      </section>
+        </div>
+      </details>
     </div>
   );
 }

@@ -60,6 +60,10 @@ export type StoryDetail = StoryCard & {
   evidence: string | null;
   affected: string | null;
   next: string | null;
+  /** ส่วนแบบมีโครงสร้าง (ไม่บังคับ) — ถ้าไม่มี หน้าเรื่องเต็มแสดงย่อหน้า evidence / next แทน */
+  checklistTitle?: string | null;
+  checklist?: string[] | null;
+  nextSteps?: string[] | null;
   uncertainty: string | null;
   methodNote: string | null;
   wordCount: number | null;

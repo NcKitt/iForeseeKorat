@@ -3,7 +3,14 @@ import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, MapPin } from "lucide-react";
 import { usePreferences } from "@/components/foresee/PreferenceOnboarding";
-import { buildMeasures, districtProfile, type MeasureDim } from "@/lib/strategic-analysis";
+import { RankStrip } from "@/components/foresee/StrategicModules";
+import {
+  buildMeasures,
+  DIMENSION_LABELS,
+  DIMENSION_ORDER,
+  districtRanks,
+  type MeasureDim,
+} from "@/lib/strategic-analysis";
 import { fetchProvinceDistrictBundle } from "@/lib/verified-viz";
 import { fetchDataStatus, fetchFrontPage } from "@/lib/stories";
 
@@ -36,37 +43,17 @@ function useDistrictRanks(districtName: string | null) {
     const target = data.districts.find((d) => normalize(d.nameTh) === normalize(districtName));
     if (!target) return null;
     const measures = buildMeasures(data);
-    const profiles = new Map(data.districts.map((d) => [d.id, districtProfile(measures, d.id)]));
-    const mine = profiles.get(target.id) ?? [];
-    const ranks: AxisRank[] = [];
-    for (const axis of mine) {
-      if (axis.score === null) continue;
-      const scores = [...profiles.values()]
-        .map((p) => p.find((x) => x.dimension === axis.dimension)?.score ?? null)
-        .filter((v): v is number => v !== null);
-      ranks.push({
-        dim: axis.dimension,
-        label: axis.label,
-        rank: 1 + scores.filter((s) => s > (axis.score as number)).length,
-        of: scores.length,
-      });
-    }
+    const byDim = districtRanks(
+      measures,
+      data.districts.map((d) => d.id),
+      target.id,
+    );
+    const ranks: AxisRank[] = DIMENSION_ORDER.flatMap((dim) => {
+      const r = byDim.get(dim);
+      return r ? [{ dim, label: DIMENSION_LABELS[dim], ...r }] : [];
+    });
     return { name: normalize(target.nameTh), ranks };
   }, [data, districtName]);
-}
-
-function RankStrip({ rank, of, risk }: { rank: number; of: number; risk: boolean }) {
-  const pos = of > 1 ? ((rank - 1) / (of - 1)) * 100 : 0;
-  return (
-    <div aria-hidden className="relative mt-1.5 h-1.5 rounded-full bg-muted">
-      <span
-        className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card ${
-          risk ? "bg-amber" : "bg-teal"
-        }`}
-        style={{ left: `${pos}%` }}
-      />
-    </div>
-  );
 }
 
 function MyDistrictCard() {

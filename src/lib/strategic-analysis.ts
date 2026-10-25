@@ -390,6 +390,34 @@ export function districtProfile(measures: Measure[], districtId: string): Dimens
   });
 }
 
+export type DimensionRank = { rank: number; of: number };
+
+/**
+ * อันดับของอำเภอในแต่ละด้าน เทียบกับอำเภอที่มีคะแนนด้านนั้น (1 = ค่าสูงสุด)
+ * ใช้อันดับแบบแข่งขัน: อำเภอที่คะแนนเท่ากันได้อันดับเดียวกัน (1 + จำนวนอำเภอที่คะแนนสูงกว่า)
+ * ใช้ฟังก์ชันนี้ที่เดียวทั้งเว็บ เพื่อให้อันดับในหน้าภาพรวมและหน้าอำเภอตรงกันเสมอ
+ */
+export function districtRanks(
+  measures: Measure[],
+  districtIds: string[],
+  districtId: string,
+): Map<MeasureDim, DimensionRank> {
+  const all = districtIds.map((id) => districtProfile(measures, id));
+  const mine = districtProfile(measures, districtId);
+  const out = new Map<MeasureDim, DimensionRank>();
+  for (const axis of mine) {
+    if (axis.score === null) continue;
+    const scores = all
+      .map((p) => p.find((x) => x.dimension === axis.dimension)?.score ?? null)
+      .filter((v): v is number => v !== null);
+    out.set(axis.dimension, {
+      rank: 1 + scores.filter((s) => s > (axis.score as number)).length,
+      of: scores.length,
+    });
+  }
+  return out;
+}
+
 /* ------------------------ เมทริกซ์โอกาส–ความเสี่ยง ----------------------- */
 
 export const MIN_AXIS_MEASURES = 2;

@@ -60,6 +60,9 @@ Content-Type: application/json
         "body_evidence": "…",
         "body_affected": "…",
         "body_next": "…",
+        "checklist_title": "เข้าเกณฑ์ไหม?",      // optional, see "Structured sections" below
+        "checklist": ["…", "…"],                // optional array of short strings
+        "next_steps": ["…", "…"],               // optional array of short strings, in order
         "uncertainty": "…",
         "method_note": "…",
         "word_count": 320,
@@ -84,6 +87,51 @@ Content-Type: application/json
 `macro-economy`, `agriculture`, `industry`, `trade-sme`, `tourism`, `logistics`, `property`,
 `employment`, `education`, `health-society`, `environment`, `public-budget`, `sentiment`,
 `national-transmission`.
+
+## Structured sections (optional, recommended)
+
+The article page renders these as lists instead of one long paragraph. Keep sending the
+`body_*` prose as well — it is the fallback for older readers and for stories without lists.
+
+- **`checklist`** — array of 2–8 short items (one condition, criterion, or key fact per item,
+  ≤ 1 sentence each, no numbering — the site numbers them). Use it when the story has a set of
+  eligibility criteria, conditions, or discrete facts the reader would tick off.
+- **`checklist_title`** — the question the checklist answers, phrased for the reader, e.g.
+  `"เข้าเกณฑ์ไหม?"`, `"เงื่อนไขที่ต้องมี"`, `"ตัวเลขสำคัญ"`. Ignored when `checklist` is empty.
+  If omitted the site shows `"ประเด็นสำคัญ"`.
+- **`next_steps`** — array of 1–5 concrete actions in the order the reader should do them,
+  each starting with a verb (e.g. `"ตรวจว่าบ้านอยู่ในเขตประกาศภัย"`). Shown in the highlighted
+  "ทำอะไรต่อ" box. If there is no reader action (pure monitoring), omit it and keep `body_next`.
+
+Rules: plain strings only (no markdown/HTML), max 12 items, ≤ 400 characters each; anything else
+is dropped with a warning. Do not invent items that are not in the sources.
+
+Example (flood relief story):
+```json
+"checklist_title": "เข้าเกณฑ์ไหม?",
+"checklist": [
+  "น้ำท่วมที่อยู่อาศัยไม่เกิน 7 วัน และมีทรัพย์สินเสียหาย",
+  "น้ำท่วมที่อยู่อาศัยเกิน 7 วัน",
+  "น้ำล้อมรอบจนใช้ชีวิตตามปกติไม่ได้เกิน 7 วัน",
+  "อยู่อาคารสูงที่น้ำไม่ถึงชั้นพักอาศัย แต่ใช้ชีวิตตามปกติไม่ได้เกิน 7 วัน"
+],
+"next_steps": [
+  "ตรวจว่าที่อยู่อาศัยอยู่ในเขตประกาศภัย และเข้าเกณฑ์ข้อใดข้อหนึ่ง",
+  "ลงทะเบียนผ่านแอปทางรัฐ หรือยื่นเอกสารที่ อปท. ในพื้นที่",
+  "ติดตามสถานะและคำแนะนำจากหน่วยงานท้องถิ่น"
+]
+```
+
+## Choosing `status_level` (editorial rule)
+
+The site shows a status badge only for `watch` and `urgent`, so overusing them makes every story
+look alarming and the badge stops meaning anything. Aim for **most stories `steady`**.
+- `urgent` — readers in Korat need to act or protect themselves within ~48 hours (active flood
+  warning, deadline closing, service outage now).
+- `watch` — a developing risk with a specific trigger to monitor (dam above threshold, heavy rain
+  forecast for named districts). Say the trigger in `body_next`.
+- `steady` — informational: new programmes, statistics, dashboards, scheduled events.
+- `good` — a measurable improvement (water receding to normal, indicator better than last period).
 
 ## What the server does (you don't have to)
 

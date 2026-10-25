@@ -240,6 +240,7 @@ app.get("/api/stories/:id", wrap(async (req, res) => {
   const card = toCard(rows[0]);
   const vrows = await q(
     `SELECT id, version, claim_type, body_what_changed, body_evidence, body_affected, body_next,
+       checklist_title, checklist, next_steps,
        uncertainty, method_note, word_count, read_minutes, published_at, retrieved_at, engine_provider,
        engine_model, prompt_version, schema_version, validation_status, confidence_note, method_id
      FROM report_versions WHERE report_id=? ORDER BY version DESC LIMIT 1`, [req.params.id]);
@@ -264,6 +265,7 @@ app.get("/api/stories/:id", wrap(async (req, res) => {
     ...card,
     version: v?.version ?? null, claimType: v?.claim_type ?? null, whatChanged: v?.body_what_changed ?? null,
     evidence: v?.body_evidence ?? null, affected: v?.body_affected ?? null, next: v?.body_next ?? null,
+    checklistTitle: v?.checklist_title ?? null, checklist: strList(v?.checklist), nextSteps: strList(v?.next_steps),
     uncertainty: v?.uncertainty ?? null, methodNote: v?.method_note ?? null, wordCount: v?.word_count ?? null,
     readMinutes: v?.read_minutes ?? null, publishedAt: v?.published_at ?? null, retrievedAt: v?.retrieved_at ?? null,
     engineProvider: v?.engine_provider ?? null, engineModel: v?.engine_model ?? null,
@@ -508,6 +510,15 @@ const OK_OBS_STATUS = new Set(["good", "steady", "watch", "urgent", "unknown"]);
 const coerce = (v, set, fallback) => (typeof v === "string" && set.has(v) ? v : fallback);
 const numOrNull = (v) => (v === null || v === undefined || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 const intOr = (v, d) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : d);
+// รายการข้อความสั้น (checklist / next_steps): รับ array ของ string หรือ JSON string,
+// ตัดช่องว่าง ทิ้งค่าว่าง จำกัด 12 ข้อ ข้อละไม่เกิน 400 ตัวอักษร; ไม่มีข้อเลย = null
+const strList = (v) => {
+  let arr = v;
+  if (typeof arr === "string") { try { arr = JSON.parse(arr); } catch { return null; } }
+  if (!Array.isArray(arr)) return null;
+  const out = arr.filter((s) => typeof s === "string").map((s) => s.trim().slice(0, 400)).filter(Boolean).slice(0, 12);
+  return out.length > 0 ? out : null;
+};
 const jsonText = (v) => {
   if (v == null) return "{}";
   if (typeof v === "string") { try { JSON.parse(v); return v; } catch { return "{}"; } }
@@ -625,15 +636,23 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
       const claimType = coerce(v.claim_type, OK_CLAIM, "fact");
       if (v.claim_type && claimType !== v.claim_type) warnings.push(`report[${i}].version claim_type "${v.claim_type}" -> "fact"`);
       const versionId = randomUUID();
+      const checklist = strList(v.checklist);
+      const nextSteps = strList(v.next_steps);
+      if (v.checklist != null && !checklist) warnings.push(`report[${i}].version checklist ignored: expected array of strings`);
+      if (v.next_steps != null && !nextSteps) warnings.push(`report[${i}].version next_steps ignored: expected array of strings`);
       await conn.query(
         `INSERT INTO report_versions (id, report_id, version, claim_type, body_what_changed, body_evidence,
-           body_affected, body_next, uncertainty, method_note, word_count, read_minutes, version_status,
+           body_affected, body_next, checklist_title, checklist, next_steps,
+           uncertainty, method_note, word_count, read_minutes, version_status,
            is_current, published_at, retrieved_at, engine_provider, engine_model, prompt_version, schema_version,
            validation_status, confidence_note)
-         VALUES (?,?,1,?,?,?,?,?,?,?,?,?, 'current', 1, CURRENT_TIMESTAMP, NOW(), 'openai', ?, ?, ?, ?, ?)`,
+         VALUES (?,?,1,?,?,?,?,?,?,?,?,?,?,?,?, 'current', 1, CURRENT_TIMESTAMP, NOW(), 'openai', ?, ?, ?, ?, ?)`,
         [versionId, reportId, claimType,
          v.body_what_changed ?? v.what_changed ?? "", v.body_evidence ?? v.evidence ?? "",
          v.body_affected ?? v.affected ?? "", v.body_next ?? v.next ?? "",
+         checklist ? (typeof v.checklist_title === "string" && v.checklist_title.trim() ? v.checklist_title.trim().slice(0, 160) : null) : null,
+         checklist ? JSON.stringify(checklist) : null,
+         nextSteps ? JSON.stringify(nextSteps) : null,
          v.uncertainty ?? null, v.method_note ?? null, intOr(v.word_count, 0), intOr(v.read_minutes, 1),
          engineModel, promptVersion, schemaVersion, v.validation_status ?? null, v.confidence_note ?? null]);
 

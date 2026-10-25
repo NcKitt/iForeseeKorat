@@ -25,6 +25,7 @@ import {
   buildMatrix,
   checkPoints,
   districtProfile,
+  districtRanks,
   eligibleForCorrelation,
   interpretCorrelation,
   interpretMatrix,
@@ -33,6 +34,7 @@ import {
   QUADRANT_LABELS,
   spearman,
   suggestedPairs,
+  type DimensionRank,
   type Measure,
   type MatrixPoint,
   type QuadrantKey,
@@ -90,6 +92,39 @@ function MeasureEvidence({ measure }: { measure: Measure }) {
 
 /* ------------------ 1) โปรไฟล์ยุทธศาสตร์รายอำเภอ ------------------ */
 
+/**
+ * แถบตำแหน่งอันดับ: จุดบนรางสีกลาง ซ้าย = อันดับ 1 (ไม่ใช้สีเขียว/แดงเพื่อไม่ให้อ่านเป็นดี/ไม่ดี)
+ * ด้านแรงกดดันใช้สีเหลืองอำพันเพื่อบอกว่าเป็นด้านที่ “ยิ่งต้นยิ่งเสี่ยง”
+ */
+export function RankStrip({
+  rank,
+  of,
+  risk = false,
+  label,
+}: {
+  rank: number;
+  of: number;
+  risk?: boolean;
+  label?: string;
+}) {
+  const pos = of > 1 ? ((rank - 1) / (of - 1)) * 100 : 0;
+  return (
+    <div
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      className="relative mt-2 h-1.5 rounded-full bg-muted"
+    >
+      <span
+        className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card ${
+          risk ? "bg-amber" : "bg-teal"
+        }`}
+        style={{ left: `${pos}%` }}
+      />
+    </div>
+  );
+}
+
 /** ตัดคำนำหน้า “อำเภอ” เพื่อเทียบชื่อจากบริบทส่วนกลางกับทะเบียนอำเภอ */
 function normalizeDistrictName(name: string): string {
   return name.replace(/^อำเภอ/, "").trim();
@@ -122,16 +157,35 @@ export function DistrictStrategicProfile({
     () => (selected ? districtProfile(measures, selected.id) : []),
     [measures, selected],
   );
-
+  const ranks = useMemo(
+    () =>
+      selected
+        ? districtRanks(
+            measures,
+            districts.map((d) => d.id),
+            selected.id,
+          )
+        : new Map(),
+    [measures, districts, selected],
+  );
 
   if (!selected) return <NoVerifiedData note="ยังไม่มีทะเบียนอำเภอที่ยืนยันแล้วในระบบ" />;
+
+  const name = normalizeDistrictName(selected.nameTh);
+  // สรุปเป็นประโยคเดียว: ด้านศักยภาพที่อันดับดีที่สุด และด้านที่อยู่ท้ายสุด (ไม่นับแรงกดดัน)
+  const capacityRanks = profile
+    .filter((d) => d.dimension !== "pressure" && ranks.has(d.dimension))
+    .map((d) => ({ label: d.label, ...(ranks.get(d.dimension) as DimensionRank) }))
+    .sort((a, b) => a.rank - b.rank);
+  const best = capacityRanks[0];
+  const worst = capacityRanks.length > 1 ? capacityRanks[capacityRanks.length - 1] : undefined;
 
   return (
     <section aria-labelledby="module-profile">
       <SectionHeading
         step={1}
-        title="โปรไฟล์ยุทธศาสตร์รายอำเภอ"
-        description="ตำแหน่งเชิงเปรียบเทียบภายในจังหวัด 0–100 จากค่ามัธยฐานของเปอร์เซ็นไทล์ขององค์ประกอบที่มีข้อมูลจริง ไม่ใช่คะแนนดี–ไม่ดี"
+        title="อำเภออยู่ตรงไหนในโคราช"
+        description="อันดับเมื่อเทียบกับอำเภออื่นในจังหวัด จากข้อมูลราชการที่ยืนยันแล้ว เป็นการเปรียบเทียบ ไม่ใช่คะแนนดีหรือไม่ดี"
       />
       <div className="surface-panel space-y-5 p-4 sm:p-5">
         <div>
@@ -152,53 +206,91 @@ export function DistrictStrategicProfile({
           </select>
         </div>
 
-        <h3 id="module-profile" className="text-base font-bold text-foreground">
-          {selected.nameTh}
-        </h3>
-
-        <ul className="space-y-4">
-          {profile.map((dim) => (
-            <li key={dim.dimension}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <span className="text-sm font-semibold text-foreground">{dim.label}</span>
-                <span className="text-xs text-muted-foreground">
-                  {dim.score === null
-                    ? "ไม่มีข้อมูล"
-                    : `ตำแหน่งเปรียบเทียบ ${nf(dim.score)} / 100`}{" "}
-                  · ใช้ข้อมูล {dim.available}/{dim.total} รายการ
-                </span>
-              </div>
-              <div
-                className="mt-1.5 h-3 w-full rounded-sm bg-neutral-status-bg"
-                role="img"
-                aria-label={`${dim.label} ตำแหน่งเชิงเปรียบเทียบภายในจังหวัด ${
-                  dim.score === null ? "ไม่มีข้อมูล" : `${nf(dim.score)} จาก 100`
-                }`}
-              >
-                {dim.score !== null && (
-                  <div
-                    className={`h-3 rounded-sm ${dim.dimension === "pressure" ? "bg-risk" : "bg-teal"}`}
-                    style={{ width: `${Math.max(1, Math.min(100, dim.score))}%` }}
-                  />
-                )}
-              </div>
-              {dim.dimension === "pressure" && dim.score !== null && dim.score >= 50 && (
-                <p className="mt-1 text-xs text-muted-foreground">ความเข้มข้นสูงเมื่อเทียบภายในจังหวัด</p>
+        {best && (
+          <div className="rounded-md bg-primary p-4 text-primary-foreground">
+            <p className="text-xs font-semibold opacity-80">สรุปใน 1 ประโยค</p>
+            <p id="module-profile" className="mt-1 text-lg font-semibold leading-relaxed">
+              {name}โดดเด่นด้าน{best.label} (อันดับ {best.rank} จาก {best.of})
+              {worst && worst.label !== best.label && (
+                <>
+                  {" "}
+                  ส่วนด้าน{worst.label}อยู่อันดับ {worst.rank}
+                </>
               )}
-            </li>
-          ))}
-        </ul>
+            </p>
+            <p className="mt-1 text-sm opacity-80">เทียบกับอำเภออื่นในโคราชเท่านั้น ไม่ใช่คะแนนดีหรือไม่ดี</p>
+          </div>
+        )}
+        {!best && (
+          <h3 id="module-profile" className="text-base font-bold text-foreground">
+            {selected.nameTh}
+          </h3>
+        )}
 
-        <InterpretationPanel
-          interpretation={interpretProfile(selected.nameTh, profile)}
-          titleSuffix={selected.nameTh}
-        />
+        <div>
+          <div className="flex items-baseline justify-between gap-2">
+            <h4 className="text-base font-bold text-foreground">อันดับรายด้าน</h4>
+            <span className="text-xs text-muted-foreground">ซ้าย = อันดับ 1</span>
+          </div>
+          <ul className="mt-3 space-y-3">
+            {profile.map((dim) => {
+              const r = ranks.get(dim.dimension);
+              const risk = dim.dimension === "pressure";
+              return (
+                <li key={dim.dimension} className="rounded-md border border-border p-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <span className="text-sm font-semibold text-foreground">{dim.label}</span>
+                    <span className="text-sm font-bold text-foreground">
+                      {r ? (
+                        <>
+                          อันดับ {r.rank}
+                          <span className="font-normal text-muted-foreground"> จาก {r.of}</span>
+                        </>
+                      ) : (
+                        <span className="font-normal text-muted-foreground">ไม่มีข้อมูล</span>
+                      )}
+                    </span>
+                  </div>
+                  {r && (
+                    <RankStrip
+                      rank={r.rank}
+                      of={r.of}
+                      risk={risk}
+                      label={`${dim.label} อันดับ ${r.rank} จาก ${r.of} อำเภอ`}
+                    />
+                  )}
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    {risk && r ? "ยิ่งอันดับต้น ยิ่งมีแรงกดดันสูง · " : ""}
+                    ใช้ข้อมูล {dim.available}/{dim.total} รายการ
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
 
-        <DetailsDisclosure summary="ดูองค์ประกอบ ค่าจริง หน่วย ช่วงเวลา แหล่งข้อมูล และการแปลงค่า">
+        <DetailsDisclosure summary="คำอธิบายและข้อเสนอแนะ">
+          <InterpretationPanel
+            interpretation={interpretProfile(selected.nameTh, profile)}
+            titleSuffix={selected.nameTh}
+          />
+        </DetailsDisclosure>
+
+        <DetailsDisclosure summary="วิธีคำนวณและค่าจริง (สำหรับนักวิเคราะห์)">
           <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              แต่ละด้านรวมตัวชี้วัดหลายรายการ แปลงเป็นเปอร์เซ็นไทล์เทียบทุกอำเภอ แล้วใช้ค่ามัธยฐานเป็นค่าตำแหน่ง 0–100
+              จากนั้นเรียงอันดับ (คะแนนเท่ากันได้อันดับเดียวกัน)
+            </p>
             {profile.map((dim) => (
               <div key={dim.dimension}>
-                <p className="text-sm font-bold text-foreground">{dim.label}</p>
+                <p className="text-sm font-bold text-foreground">
+                  {dim.label}
+                  <span className="font-normal text-muted-foreground">
+                    {" "}
+                    · ค่าตำแหน่ง {dim.score === null ? "ไม่มีข้อมูล" : `${nf(dim.score)}/100`}
+                  </span>
+                </p>
                 <ul className="mt-2 space-y-3">
                   {dim.parts.map((p) => (
                     <li key={p.measure.spec.key} className="border-t border-border pt-2">

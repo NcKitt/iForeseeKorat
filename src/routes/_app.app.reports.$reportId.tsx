@@ -1,16 +1,14 @@
 import { useState } from "react";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ExternalLink, Share2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Share2 } from "lucide-react";
 import {
-  DisclaimerBlock,
-  IntervalNote,
+  DetailsDisclosure,
   PageHeader,
   StatusPill,
   TierGate,
 } from "@/components/foresee/primitives";
-import { fetchStory } from "@/lib/stories";
+import { fetchStoriesBySectors, fetchStory, type StoryDetail } from "@/lib/stories";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { ReportEvidenceVisual } from "@/components/foresee/VerifiedVisualSections";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
@@ -115,6 +113,8 @@ function StoryDetailView({ id }: { id: string }) {
     );
 
   const gated = !data.whatChanged;
+  const checklist = data.checklist && data.checklist.length > 0 ? data.checklist : null;
+  const nextSteps = data.nextSteps && data.nextSteps.length > 0 ? data.nextSteps : null;
 
   return (
     <div className="space-y-6">
@@ -162,37 +162,93 @@ function StoryDetailView({ id }: { id: string }) {
               <h2 className="text-lg font-bold text-foreground">เกิดอะไรขึ้น</h2>
               <p className="mt-2 text-base leading-relaxed text-foreground">{data.whatChanged}</p>
             </section>
-            <section>
-              <h2 className="text-lg font-bold text-foreground">หลักฐานและรายละเอียด</h2>
-              <p className="mt-2 text-base leading-relaxed text-foreground">{data.evidence}</p>
-            </section>
-            <section>
-              <h2 className="text-lg font-bold text-foreground">ใครได้รับผล</h2>
-              <p className="mt-2 text-base leading-relaxed text-foreground">{data.affected}</p>
-            </section>
-            <section className="rounded-md bg-primary p-4 text-primary-foreground">
-              <h2 className="text-lg font-bold">ทำอะไรต่อ</h2>
-              <p className="mt-2 text-base leading-relaxed">{data.next}</p>
-            </section>
-            {data.uncertainty && <IntervalNote text={data.uncertainty} />}
-            {data.methodNote && (
+            {/* มีรายการแบบโครงสร้างจาก Codex → แสดงเป็นเช็กลิสต์ และพับย่อหน้าหลักฐานเดิมไว้; ไม่มี → ย่อหน้าเดิม */}
+            {checklist ? (
+              <section>
+                <h2 className="text-lg font-bold text-foreground">{data.checklistTitle || "ประเด็นสำคัญ"}</h2>
+                <ol className="mt-3 space-y-2">
+                  {checklist.map((item, i) => (
+                    <li key={i} className="flex items-start gap-3 rounded-md border border-border bg-background p-3">
+                      <span
+                        aria-hidden
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal/10 text-sm font-bold text-teal"
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="text-base leading-relaxed text-foreground">{item}</span>
+                    </li>
+                  ))}
+                </ol>
+                {data.evidence && (
+                  <div className="mt-3">
+                    <DetailsDisclosure summary="หลักฐานและรายละเอียดเพิ่มเติม">
+                      <p className="text-base leading-relaxed text-foreground">{data.evidence}</p>
+                    </DetailsDisclosure>
+                  </div>
+                )}
+              </section>
+            ) : (
+              data.evidence && (
+                <section>
+                  <h2 className="text-lg font-bold text-foreground">หลักฐานและรายละเอียด</h2>
+                  <p className="mt-2 text-base leading-relaxed text-foreground">{data.evidence}</p>
+                </section>
+              )
+            )}
+            {data.affected && (
+              <section>
+                <h2 className="text-lg font-bold text-foreground">ใครได้รับผล</h2>
+                <p className="mt-2 text-base leading-relaxed text-foreground">{data.affected}</p>
+              </section>
+            )}
+            {(nextSteps || data.next) && (
+              <section className="rounded-md bg-primary p-4 text-primary-foreground">
+                <h2 className="text-lg font-bold">ทำอะไรต่อ</h2>
+                {nextSteps ? (
+                  <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-base leading-relaxed">
+                    {nextSteps.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="mt-2 text-base leading-relaxed">{data.next}</p>
+                )}
+              </section>
+            )}
+            {data.uncertainty && (
+              <DetailsDisclosure summary="สิ่งที่ยังไม่แน่ชัด">
+                <p className="text-base leading-relaxed text-foreground">{data.uncertainty}</p>
+                {data.methodNote && (
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{data.methodNote}</p>
+                )}
+              </DetailsDisclosure>
+            )}
+            {!data.uncertainty && data.methodNote && (
               <p className="text-xs leading-relaxed text-muted-foreground">{data.methodNote}</p>
             )}
           </article>
         )}
       </TierGate>
 
+      <SourceList sources={data.sources} />
+
+      <RelatedStories storyId={data.id} sectorSlug={data.sectorSlug} />
+
       <ReportEvidenceVisual reportId={id} />
 
+      {/* รายละเอียดการจัดทำสำหรับผู้ตรวจสอบ — พับไว้ ไม่ให้ขวางผู้อ่านทั่วไป */}
       {(data.method ||
         data.engineProvider ||
         data.confidenceNote ||
         data.validationStatus ||
         data.retrievedAt ||
         data.claimType) && (
-        <section className="surface-panel p-5">
-          <h2 className="font-semibold text-foreground">ความโปร่งใสของการจัดทำ</h2>
-          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+        <details className="surface-panel group">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 font-semibold text-foreground">
+            ความโปร่งใสของการจัดทำ (สำหรับผู้ตรวจสอบ)
+            <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <dl className="grid gap-3 border-t border-border px-5 py-4 text-sm sm:grid-cols-2">
             {data.claimType && (
               <div>
                 <dt className="text-xs font-semibold text-muted-foreground">ประเภทข้อความ</dt>
@@ -280,53 +336,104 @@ function StoryDetailView({ id }: { id: string }) {
               </div>
             )}
           </dl>
-        </section>
+        </details>
       )}
+    </div>
+  );
+}
 
-      <section className="surface-panel p-5">
-        <h2 className="font-semibold text-foreground">แหล่งข้อมูลที่อ้างอิง</h2>
-        {data.sources.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            ยังไม่มีรายการแหล่งข้อมูลที่ยืนยันแล้วสำหรับเรื่องนี้
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-3">
-            {data.sources.map((s) => (
-              <li key={s.id ?? s.name} className="text-sm">
-                <p className="font-medium text-foreground">{s.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {[s.owner, s.sourceType, s.isPrimary ? "ปฐมภูมิ" : "ทุติยภูมิ", s.reliability ? `ความน่าเชื่อถือ: ${s.reliability}` : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                {(s.publishedAt || s.retrievedAt) && (
-                  <p className="text-xs text-muted-foreground">
-                    เผยแพร่ต้นทาง: {s.publishedAt ? new Date(s.publishedAt).toLocaleDateString("th-TH") : "—"} · ดึงข้อมูล:{" "}
-                    {s.retrievedAt ? new Date(s.retrievedAt).toLocaleDateString("th-TH") : "—"}
-                  </p>
-                )}
-                {s.url && (
+/** แหล่งที่มาเป็นการ์ดกดเปิดได้ — ซ่อน URL ดิบ แสดงชื่อ เจ้าของ และวันที่ต้นทาง */
+function SourceList({ sources }: { sources: StoryDetail["sources"] }) {
+  return (
+    <section aria-labelledby="sources-heading" className="space-y-2">
+      <h2 id="sources-heading" className="text-sm font-bold text-muted-foreground">
+        แหล่งที่มา
+      </h2>
+      {sources.length === 0 ? (
+        <p className="text-sm text-muted-foreground">ยังไม่มีรายการแหล่งข้อมูลที่ยืนยันแล้วสำหรับเรื่องนี้</p>
+      ) : (
+        <ul className="space-y-2">
+          {sources.map((s) => {
+            const meta = [
+              s.owner,
+              s.isPrimary ? "แหล่งต้นทาง" : null,
+              s.publishedAt ? `เผยแพร่ ${new Date(s.publishedAt).toLocaleDateString("th-TH", { dateStyle: "medium" })}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const body = (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-snug text-foreground">{s.name}</span>
+                  {meta && <span className="mt-0.5 block text-xs text-muted-foreground">{meta}</span>}
+                </span>
+                {s.url && <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />}
+              </>
+            );
+            return (
+              <li key={s.id ?? s.name}>
+                {s.url ? (
                   <a
                     href={s.url}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="inline-flex items-center gap-1 text-xs text-teal underline underline-offset-2"
+                    className="surface-panel flex items-start gap-3 p-4 hover:border-teal"
                   >
-                    {s.url}
-                    <ExternalLink className="h-3 w-3" aria-hidden />
+                    {body}
+                    <span className="sr-only">(เปิดในแท็บใหม่)</span>
                   </a>
+                ) : (
+                  <div className="surface-panel flex items-start gap-3 p-4">{body}</div>
                 )}
               </li>
-            ))}
-          </ul>
-        )}
-        <Link to="/app/sources" className="mt-3 inline-block text-xs text-teal underline underline-offset-2">
-          ดูทะเบียนแหล่งข้อมูลทั้งหมด
+            );
+          })}
+        </ul>
+      )}
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        สรุปโดย iForesee จากแหล่งข้างต้น ตรวจสอบรายละเอียดกับหน่วยงานก่อนตัดสินใจ ·{" "}
+        <Link to="/app/sources" className="text-teal underline underline-offset-2">
+          ทะเบียนแหล่งข้อมูลทั้งหมด
         </Link>
-      </section>
+      </p>
+    </section>
+  );
+}
 
-      <DisclaimerBlock variant="full" />
-    </div>
+/** เรื่องล่าสุดในด้านเดียวกัน (ไม่รวมเรื่องนี้) สูงสุด 3 เรื่อง */
+function RelatedStories({ storyId, sectorSlug }: { storyId: string; sectorSlug: string | null }) {
+  const { data } = useQuery({
+    queryKey: ["related-stories", sectorSlug],
+    queryFn: () => fetchStoriesBySectors(sectorSlug ? [sectorSlug] : []),
+    enabled: Boolean(sectorSlug),
+  });
+  const items = (data ?? []).filter((s) => s.id !== storyId).slice(0, 3);
+  if (!sectorSlug || items.length === 0) return null;
+  return (
+    <section aria-labelledby="related-heading" className="space-y-2">
+      <h2 id="related-heading" className="text-lg font-bold text-foreground">
+        เรื่องอื่นในด้าน{sectorLabel(sectorSlug)}
+      </h2>
+      <ul className="surface-panel overflow-hidden">
+        {items.map((s) => (
+          <li key={s.id} className="border-b border-border last:border-b-0">
+            <Link
+              to="/app/reports/$reportId"
+              params={{ reportId: s.id }}
+              className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-muted/50"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs text-muted-foreground">
+                  {new Date(s.asOf).toLocaleDateString("th-TH", { dateStyle: "medium" })}
+                </span>
+                <span className="mt-0.5 block font-semibold leading-snug text-foreground">{s.headline}</span>
+              </span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
