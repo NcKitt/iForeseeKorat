@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { Check, ChevronDown, MapPin, SlidersHorizontal, UserRound, X } from "lucide-react";
 import { usePreferences } from "@/components/foresee/PreferenceOnboarding";
 import { sectors } from "@/lib/foresee-data";
 import { getRoleProfile } from "@/lib/role-profiles";
@@ -42,6 +42,8 @@ export function DecisionContextBar() {
   const initializedRef = useRef(false);
   const dirtyRef = useRef(false);
   const [justApplied, setJustApplied] = useState(false);
+  // บนมือถือย่อแถบเหลือปุ่มสรุปบรรทัดเดียว (เดิมสูง ~250px ค้างบนจอ) แตะเพื่อเปิดแก้ไข
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   // ป็อปโอเวอร์ "ปรับความสนใจ" — คุมด้วย state เอง (แทน <details> เดิม) เพื่อให้ปิดได้จริง
   const [interestOpen, setInterestOpen] = useState(false);
@@ -91,6 +93,8 @@ export function DecisionContextBar() {
       dirtyRef.current = false;
       setShowAll(false); // ใช้ตัวกรองใหม่ → ปิดโหมด "ดูทั้งหมด"
       setJustApplied(true);
+      setMobileOpen(false);
+      setInterestOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["user-preferences"] });
     },
   });
@@ -133,6 +137,13 @@ export function DecisionContextBar() {
     });
   };
 
+  // ใช้คำแรกของชื่อบทบาท (ก่อน " / ") ให้บรรทัดสรุปบนมือถือเห็นอำเภอและจำนวนด้านได้ครบ
+  const appliedRole =
+    AUDIENCE_ROLES.find((r) => r.id === applied.audienceRole)?.label.split(" / ")[0] ?? "ทุกคน";
+  const appliedSummary = `${appliedRole} · ${applied.preferredDistrict ?? "ทั้งจังหวัด"} · ${
+    applied.preferredSectors.length > 0 ? `${applied.preferredSectors.length} ด้าน` : "ทุกด้าน"
+  }`;
+
   const buttonLabel = !ready
     ? "กำลังโหลด…"
     : mutation.isPending
@@ -153,7 +164,33 @@ export function DecisionContextBar() {
           apply();
         }}
       >
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-end lg:gap-4">
+        <button
+          type="button"
+          onClick={() => setMobileOpen((v) => !v)}
+          aria-expanded={mobileOpen}
+          aria-controls="context-fields"
+          className="flex min-h-11 w-full items-center gap-2 text-left text-sm lg:hidden"
+        >
+          <SlidersHorizontal className="h-4 w-4 shrink-0 text-teal" aria-hidden />
+          <span className="shrink-0 font-semibold text-muted-foreground">มุมมองของฉัน:</span>
+          <span className="min-w-0 flex-1 truncate font-bold text-foreground">
+            {ready ? appliedSummary : "กำลังโหลด…"}
+          </span>
+          {dirty && (
+            <span className="shrink-0 rounded-sm bg-amber-bg px-1.5 py-0.5 text-xs font-semibold text-amber">
+              ยังไม่ได้ใช้
+            </span>
+          )}
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${mobileOpen ? "rotate-180" : ""}`}
+            aria-hidden
+          />
+        </button>
+
+        <div
+          id="context-fields"
+          className={`${mobileOpen ? "flex" : "hidden"} max-h-[70dvh] flex-col gap-2 overflow-y-auto pb-2 lg:flex lg:max-h-none lg:flex-row lg:items-end lg:gap-4 lg:overflow-visible lg:pb-0`}
+        >
           <div className="min-w-0 lg:max-w-sm lg:flex-1">
             <label
               htmlFor="context-role"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   Compass,
@@ -30,6 +30,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const watermark = openPilotWatermark();
   const headerRef = useRef<HTMLElement>(null);
+  // หน้าอ่านเรื่องเต็มไม่ได้ใช้ตัวกรอง จึงซ่อนแถบมุมมองเพื่อให้เนื้อหาเริ่มได้เร็ว
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isReport = pathname.startsWith("/app/reports/");
 
   // Track the sticky header's real height so the sticky sidebar can sit exactly
   // below it at any viewport width (the header wraps/changes height responsively).
@@ -54,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         ref={headerRef}
         className="sticky top-0 z-30 border-b border-border bg-primary text-primary-foreground"
       >
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-1.5 sm:py-3">
           <Button
             variant="ghost"
             size="icon"
@@ -76,10 +79,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </div>
         </div>
-        <p className="border-t border-primary-foreground/20 px-4 py-1.5 text-center text-xs text-primary-foreground">
+        {/* บนมือถือป้าย Open Pilot ที่หัวบอกอยู่แล้ว จึงซ่อนแถบนี้เพื่อคืนพื้นที่จอ */}
+        <p className="hidden border-t border-primary-foreground/20 px-4 py-1.5 text-center text-xs text-primary-foreground sm:block">
           {OPEN_PILOT_LABELS.banner}
         </p>
-        <DecisionContextBar />
+        {!isReport && <DecisionContextBar />}
       </header>
 
 
@@ -109,7 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </p>
         </aside>
 
-        <main className="relative min-w-0 flex-1 px-4 py-8 sm:px-8">
+        <main className="relative min-w-0 flex-1 px-4 py-5 sm:px-8 sm:py-8">
           <WatermarkOverlay text={watermark} />
           <div className="relative z-10 space-y-8">{children}</div>
           <footer className="relative z-10 mt-10">

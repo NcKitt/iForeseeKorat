@@ -1,6 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
+import { ChevronLeft, ExternalLink, Share2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   DisclaimerBlock,
@@ -13,6 +14,7 @@ import { fetchStory } from "@/lib/stories";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { ReportEvidenceVisual } from "@/components/foresee/VerifiedVisualSections";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
+import { sectorLabel } from "@/components/foresee/AppliedScopeSummary";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -44,6 +46,53 @@ const claimTypeLabel: Record<string, string> = {
   recommendation: "ข้อเสนอแนะจาก AI",
 };
 
+/** แถบบนของหน้าอ่าน: กลับไปหน้าที่มา (หรือหน้าภาพรวมถ้าเปิดลิงก์ตรง) + แชร์ลิงก์ */
+function ReaderToolbar({ title }: { title?: string }) {
+  const router = useRouter();
+  const [copied, setCopied] = useState(false);
+
+  const back = () => {
+    if (router.history.canGoBack()) router.history.back();
+    else router.navigate({ to: "/app" });
+  };
+
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share(title ? { title, url } : { url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ผู้ใช้กดยกเลิกการแชร์ หรือเบราว์เซอร์ไม่อนุญาตคลิปบอร์ด — ไม่ต้องแจ้งอะไร
+    }
+  };
+
+  return (
+    <div className="-mt-4 flex items-center justify-between gap-2">
+      <button
+        type="button"
+        onClick={back}
+        className="inline-flex min-h-11 items-center gap-1 rounded-md pr-3 text-sm font-semibold text-foreground hover:text-teal"
+      >
+        <ChevronLeft className="h-5 w-5" aria-hidden />
+        กลับ
+      </button>
+      <button
+        type="button"
+        onClick={share}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-semibold text-foreground hover:border-teal"
+      >
+        <Share2 className="h-4 w-4" aria-hidden />
+        <span aria-live="polite">{copied ? "คัดลอกลิงก์แล้ว" : "แชร์"}</span>
+      </button>
+    </div>
+  );
+}
+
 function StoryDetailView({ id }: { id: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["story", id],
@@ -69,17 +118,29 @@ function StoryDetailView({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={data.headline} description={data.dek ?? ""}>
-        <DataOriginBadge isDemo={data.isDemo} />
-      </PageHeader>
+      <ReaderToolbar title={data.headline} />
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <StatusPill status={data.statusLevel as never} />
-        <Badge variant="outline">รอบ {data.slot} น.</Badge>
-        <span>ข้อมูล ณ {new Date(data.asOf).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}</span>
-        {data.version && <Badge variant="secondary">ฉบับที่ {data.version}</Badge>}
-        {data.claimType && <Badge variant="outline">{claimTypeLabel[data.claimType] ?? data.claimType}</Badge>}
-        {data.wordCount && <span>{data.wordCount} คำ · อ่าน {data.readMinutes ?? 1} นาที</span>}
+      {/* บรรทัดเดียวก่อนพาดหัว: สถานะ (เฉพาะที่ต้องระวัง) · ด้าน · เวลา · เวลาอ่าน — รายละเอียดอื่นย้ายไป “ความโปร่งใส” */}
+      <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        {(data.statusLevel === "watch" || data.statusLevel === "urgent") && (
+          <StatusPill status={data.statusLevel} />
+        )}
+        {data.sectorSlug && <span>{sectorLabel(data.sectorSlug)}</span>}
+        <span aria-hidden>·</span>
+        <span>
+          {new Date(data.asOf).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}
+        </span>
+        {data.readMinutes && (
+          <>
+            <span aria-hidden>·</span>
+            <span>อ่าน {data.readMinutes} นาที</span>
+          </>
+        )}
+        {data.isDemo !== false && <DataOriginBadge isDemo={data.isDemo} />}
+      </div>
+
+      <PageHeader title={data.headline} description={data.dek ?? ""} />
       </div>
 
       {data.keyFigure && (
@@ -96,22 +157,22 @@ function StoryDetailView({ id }: { id: string }) {
             เนื้อหาฉบับเต็มของเรื่องนี้ยังไม่พร้อมเผยแพร่ในขณะนี้
           </p>
         ) : (
-          <article className="surface-panel space-y-5 p-5">
+          <article className="surface-panel space-y-6 p-5 sm:p-6">
             <section>
-              <h2 className="font-semibold text-foreground">เกิดอะไรขึ้น</h2>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">{data.whatChanged}</p>
+              <h2 className="text-lg font-bold text-foreground">เกิดอะไรขึ้น</h2>
+              <p className="mt-2 text-base leading-relaxed text-foreground">{data.whatChanged}</p>
             </section>
             <section>
-              <h2 className="font-semibold text-foreground">หลักฐานและการเปรียบเทียบ</h2>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">{data.evidence}</p>
+              <h2 className="text-lg font-bold text-foreground">หลักฐานและรายละเอียด</h2>
+              <p className="mt-2 text-base leading-relaxed text-foreground">{data.evidence}</p>
             </section>
             <section>
-              <h2 className="font-semibold text-foreground">ใครได้รับผลกระทบ</h2>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">{data.affected}</p>
+              <h2 className="text-lg font-bold text-foreground">ใครได้รับผล</h2>
+              <p className="mt-2 text-base leading-relaxed text-foreground">{data.affected}</p>
             </section>
-            <section>
-              <h2 className="font-semibold text-foreground">สิ่งที่จะเกิดขึ้นต่อไป</h2>
-              <p className="mt-2 text-sm leading-relaxed text-foreground">{data.next}</p>
+            <section className="rounded-md bg-primary p-4 text-primary-foreground">
+              <h2 className="text-lg font-bold">ทำอะไรต่อ</h2>
+              <p className="mt-2 text-base leading-relaxed">{data.next}</p>
             </section>
             {data.uncertainty && <IntervalNote text={data.uncertainty} />}
             {data.methodNote && (
@@ -127,10 +188,24 @@ function StoryDetailView({ id }: { id: string }) {
         data.engineProvider ||
         data.confidenceNote ||
         data.validationStatus ||
-        data.retrievedAt) && (
+        data.retrievedAt ||
+        data.claimType) && (
         <section className="surface-panel p-5">
           <h2 className="font-semibold text-foreground">ความโปร่งใสของการจัดทำ</h2>
           <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            {data.claimType && (
+              <div>
+                <dt className="text-xs font-semibold text-muted-foreground">ประเภทข้อความ</dt>
+                <dd className="text-foreground">{claimTypeLabel[data.claimType] ?? data.claimType}</dd>
+              </div>
+            )}
+            <div>
+              <dt className="text-xs font-semibold text-muted-foreground">รอบฉบับ</dt>
+              <dd className="text-foreground">
+                รอบ {data.slot} น.{data.version ? ` · ฉบับแก้ไขที่ ${data.version}` : ""}
+                {data.wordCount ? ` · ${data.wordCount} คำ` : ""}
+              </dd>
+            </div>
             {data.method && (
               <div className="sm:col-span-2">
                 <dt className="text-xs font-semibold text-muted-foreground">วิธีการวิเคราะห์ (Method Card)</dt>

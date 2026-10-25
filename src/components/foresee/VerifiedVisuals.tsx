@@ -348,7 +348,7 @@ export function DistrictSituationVisual({
 }) {
   const warning =
     coverage.covered < coverage.expected && coverage.mode !== "insufficient"
-      ? `ข้อมูลครอบคลุมเพียง ${coverage.covered} จาก ${coverage.expected} อำเภอ ผลลัพธ์จึงยังไม่ใช่ภาพทั้งจังหวัด พื้นที่สีเทาบนแผนที่คือไม่มีข้อมูล ไม่ใช่ศูนย์หรือปลอดภัย`
+      ? `ข้อมูลครอบคลุมเพียง ${coverage.covered} จาก ${coverage.expected} อำเภอ ผลลัพธ์จึงยังไม่ใช่ภาพทั้งจังหวัด`
       : coverage.mode === "insufficient"
         ? `ข้อมูลครอบคลุมต่ำกว่าครึ่งของอำเภอทั้งหมด ระบบจึงไม่แสดงแผนที่เพื่อป้องกันการตีความผิด แสดงเฉพาะอันดับที่ยืนยันแล้ว`
         : null;
@@ -372,7 +372,7 @@ export function DistrictSituationVisual({
 
       <p className="mb-3 text-xs text-muted-foreground">
         ทะเบียนพื้นที่ {coverage.registryCount}/{coverage.expected} อำเภอ · ค่าตัวชี้วัดที่ยืนยันแล้ว{" "}
-        {coverage.covered}/{coverage.expected} อำเภอ · ไม่มีข้อมูลไม่เท่ากับศูนย์
+        {coverage.covered}/{coverage.expected} อำเภอ
       </p>
 
       {showPointMap && (

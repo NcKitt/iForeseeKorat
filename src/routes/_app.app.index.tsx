@@ -9,12 +9,11 @@ import {
 } from "@/components/foresee/primitives";
 import { StoryFeed } from "@/components/foresee/StoryFeed";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
-import { DataStatusPanel } from "@/components/foresee/DataStatusPanel";
+import { DataStatusPanel, FreshnessNotice } from "@/components/foresee/DataStatusPanel";
 import { DecisionStrip } from "@/components/foresee/DecisionStrip";
 import { LiveDashboardVisuals } from "@/components/foresee/LiveDashboardVisuals";
 import { DistrictSituationSection } from "@/components/foresee/VerifiedVisualSections";
 import { RoleDecisionBrief } from "@/components/foresee/RoleDecisionBrief";
-import { AppliedScopeSummary } from "@/components/foresee/AppliedScopeSummary";
 import { FeedbackBox } from "@/components/foresee/FeedbackBox";
 
 const title = "หน้าหลักผู้บริหาร — iForesee KORAT";
@@ -49,10 +48,11 @@ function AppHome() {
     <>
       <PageHeader
         title="ภาพรวมจังหวัดนครราชสีมา"
-        description="อ่านสามช่องด้านล่างภายใน 10 วินาที เพื่อทราบว่าอะไรสำคัญตอนนี้ ใครหรือพื้นที่ใดได้รับผล และควรตรวจอะไรต่อ"
+        description="ข่าวเด่นล่าสุดอยู่ด้านล่างทันที แต่ละเรื่องบอกว่าเกิดอะไรขึ้น ใครได้รับผล และควรทำอะไรต่อ"
       />
 
-      <AppliedScopeSummary />
+      {/* ขอบเขตที่ใช้อยู่แสดงที่แถบ “มุมมองของฉัน” ด้านบนแล้ว จึงไม่ซ้ำกล่องสรุปตรงนี้ */}
+      <FreshnessNotice status={status} />
 
       {!isLoading && !hasEdition ? (
         <NoVerifiedData note="ยังไม่มีฉบับที่เผยแพร่แล้วในระบบ หน้านี้จะแสดงเนื้อหาเมื่อมีฉบับจริงที่เผยแพร่แล้วและผ่านเกณฑ์ตรวจสอบของระบบเท่านั้น" />
@@ -63,7 +63,7 @@ function AppHome() {
             <SectionHeading
               step={1}
               title="หน้าหนึ่ง — ข่าวเด่นล่าสุด"
-              description="รวมเรื่องเด่นล่าสุดจากหลายฉบับ แต่ละเรื่องมีพาดหัว ความนำ ตัวเลขสำคัญ ผู้ได้รับผลกระทบ และเวลาข้อมูล พร้อมลิงก์อ่านเรื่องเต็ม"
+              description="แตะเรื่องที่สนใจเพื่ออ่านเต็ม พร้อมแหล่งที่มา"
             />
             <StoryFeed />
           </section>
@@ -72,9 +72,9 @@ function AppHome() {
             <SectionHeading
               step={2}
               title="สรุปสำหรับฉัน (ตามบทบาทที่เลือก)"
-              description="คำถามสำคัญ ข้อมูลที่พร้อมใช้ สิ่งที่ยังขาด ทางลัด และเรื่องที่เกี่ยวกับงานของคุณ"
+              description="คำถามสำคัญ ข้อมูลที่พร้อมใช้ สิ่งที่ยังขาด และทางลัดที่เกี่ยวกับงานของคุณ"
             />
-            <RoleDecisionBrief variant="full" />
+            <RoleDecisionBrief variant="full" showStories={false} />
           </section>
 
           <section>

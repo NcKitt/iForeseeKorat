@@ -84,7 +84,14 @@ function BriefCard({
  * ดึงเรื่องจริงจากทุกสาขาเสมอ แล้วจึงกรองตามบทบาท/ความสนใจ
  * ถ้าสาขาของบทบาทยังไม่มีเรื่องเผยแพร่ จะสำรองด้วยเรื่องล่าสุดทั้งหมด เพื่อไม่ให้ข่าวหายไปทั้งหมด
  */
-export function RoleDecisionBrief({ variant = "full" }: { variant?: "compact" | "full" }) {
+export function RoleDecisionBrief({
+  variant = "full",
+  showStories = true,
+}: {
+  variant?: "compact" | "full";
+  /** ปิดได้เมื่อหน้าเดียวกันแสดงรายการข่าวอยู่แล้ว (เช่นหน้าภาพรวม) เพื่อไม่ให้ข่าวซ้ำ */
+  showStories?: boolean;
+}) {
   const { data: prefs, isLoading: prefsLoading } = usePreferences();
   const profile = getRoleProfile(prefs?.audienceRole ?? null);
   const chosen = prefs?.preferredSectors ?? [];
@@ -236,12 +243,13 @@ export function RoleDecisionBrief({ variant = "full" }: { variant?: "compact" | 
         <div className="section-tint-teal p-4">
           <h3 className="text-base font-bold text-foreground">เลือกบทบาทเพื่อจัดลำดับให้ตรงงานของคุณ</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            เลือกบทบาทของคุณที่แถบ “กำลังดูในมุม” ด้านบนสุด ระบบจะเลือกความสนใจให้อัตโนมัติและจัดลำดับให้ตรงงานของคุณ ·
-            ด้านล่างนี้คือเรื่องล่าสุดจากทุกสาขา
+            เลือกบทบาทของคุณที่แถบมุมมองด้านบนสุด ระบบจะเลือกความสนใจให้อัตโนมัติและจัดลำดับให้ตรงงานของคุณ
+            {showStories && " · ด้านล่างนี้คือเรื่องล่าสุดจากทุกสาขา"}
           </p>
         </div>
       )}
 
+      {showStories && (
       <div>
         <h3 className="text-base font-bold text-foreground">{gridTitle}</h3>
         {error ? (
@@ -263,6 +271,7 @@ export function RoleDecisionBrief({ variant = "full" }: { variant?: "compact" | 
           </ul>
         )}
       </div>
+      )}
 
       {profile && variant === "full" && (
         <div className="surface-panel p-4">

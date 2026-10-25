@@ -57,6 +57,39 @@ function formatThaiDate(date: string | null) {
   });
 }
 
+/** เกินกี่วันจึงเตือนว่าข้อมูลอาจไม่ใช่สถานการณ์ปัจจุบัน (ปกติมีฉบับใหม่วันละ 2 รอบ) */
+const STALE_AFTER_DAYS = 3;
+
+/**
+ * แถบเตือนความสดของข้อมูล — แสดงเฉพาะเมื่อฉบับล่าสุดเก่ากว่า STALE_AFTER_DAYS วัน
+ * คำนวณจากวันที่และรอบของฉบับ (เวลาไทย) จึงไม่ขึ้นกับเขตเวลาของ DATETIME ในฐานข้อมูล
+ */
+export function FreshnessNotice({
+  status,
+}: {
+  status: { editionDate: string | null; slot: string | null } | undefined;
+}) {
+  if (!status?.editionDate) return null;
+  const at = new Date(`${status.editionDate}T${status.slot ?? "00:00"}:00+07:00`);
+  if (Number.isNaN(at.getTime())) return null;
+  const days = Math.floor((Date.now() - at.getTime()) / 86_400_000);
+  if (days < STALE_AFTER_DAYS) return null;
+  return (
+    <p
+      role="status"
+      className="flex items-start gap-2 rounded-md border border-amber/30 bg-amber-bg px-3 py-2 text-sm text-amber"
+    >
+      <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+      <span>
+        <span className="font-bold">
+          อัปเดตล่าสุด {formatThaiDate(status.editionDate)} · {days} วันที่แล้ว
+        </span>{" "}
+        — ข่าวด้านล่างอาจไม่ใช่สถานการณ์ปัจจุบัน
+      </span>
+    </p>
+  );
+}
+
 const RUN_STATUS_TH: Record<string, string> = {
   published: "เผยแพร่ฉบับใหม่",
   no_change: "ตรวจแล้ว ไม่พบสาระสำคัญใหม่",

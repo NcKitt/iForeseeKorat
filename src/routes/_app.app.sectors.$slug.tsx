@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SectorTemplate } from "@/components/foresee/SectorTemplate";
+import { sectors } from "@/lib/foresee-data";
 
 export const Route = createFileRoute("/_app/app/sectors/$slug")({
   head: ({ params }) => {
-    const title = `ด้าน ${params.slug} — iForesee KORAT`;
+    const name = sectors.find((s) => s.slug === params.slug)?.name ?? params.slug;
+    const title = `ด้าน${name} — iForesee KORAT`;
     const description =
       "เรื่องจริงที่เผยแพร่แล้วและผ่านเกณฑ์ตรวจสอบของระบบในด้านนี้ พร้อมหลักฐาน แหล่งข้อมูล และวิธีวิเคราะห์ของจังหวัดนครราชสีมา";
     return {

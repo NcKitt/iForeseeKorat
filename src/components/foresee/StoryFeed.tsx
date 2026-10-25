@@ -27,19 +27,19 @@ function StoryItem({ story, lead }: { story: StoryCard; lead?: boolean }) {
 
   return (
     <article className={lead ? "section-tint p-6 lg:col-span-2" : "surface-panel p-5"}>
+      {/* ป้ายเหลือเท่าที่จำเป็น: สถานะ (เฉพาะที่ต้องระวัง) + ด้าน · เวลาอยู่ท้ายการ์ดแล้ว ข้อมูลจริงเป็นค่าปกติจึงไม่ติดป้าย */}
       <div className="flex flex-wrap items-center gap-2">
-        {lead && (
-          <Badge className="bg-primary text-primary-foreground">เรื่องเด่นประจำฉบับ</Badge>
+        {lead && <Badge className="bg-primary text-primary-foreground">เรื่องเด่น</Badge>}
+        {(story.statusLevel === "watch" || story.statusLevel === "urgent") && (
+          <StatusPill status={story.statusLevel} />
         )}
-        <StatusPill status={story.statusLevel as never} />
         {story.sectorSlug && (
           <Badge variant="outline" className="border-teal/50 text-teal">
             <Tag className="mr-1 h-3 w-3" aria-hidden />
             {sectorLabel(story.sectorSlug)}
           </Badge>
         )}
-        <Badge variant="outline">รอบ {story.slot} น.</Badge>
-        <DataOriginBadge isDemo={story.isDemo} />
+        {story.isDemo !== false && <DataOriginBadge isDemo={story.isDemo} />}
         {!allowed && (
           <Badge className="bg-amber-bg text-amber">
             <Lock className="mr-1 h-3 w-3" aria-hidden />
