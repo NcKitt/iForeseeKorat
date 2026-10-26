@@ -115,6 +115,8 @@ function StoryDetailView({ id }: { id: string }) {
   const gated = !data.whatChanged;
   const checklist = data.checklist && data.checklist.length > 0 ? data.checklist : null;
   const nextSteps = data.nextSteps && data.nextSteps.length > 0 ? data.nextSteps : null;
+  const corrections = data.corrections ?? [];
+  const latestCorrection = corrections[0];
 
   return (
     <div className="space-y-6">
@@ -142,6 +144,22 @@ function StoryDetailView({ id }: { id: string }) {
 
       <PageHeader title={data.headline} description={data.dek ?? ""} />
       </div>
+
+      {/* เรื่องที่ถูกแก้หลังเผยแพร่ต้องบอกผู้อ่านเสมอ ไม่เขียนทับเงียบ ๆ */}
+      {latestCorrection && (
+        <p className="rounded-md border border-amber/40 bg-amber-bg px-3 py-2 text-sm leading-relaxed text-amber">
+          <span className="font-semibold">
+            แก้ไขแล้ว{" "}
+            {new Date(latestCorrection.createdAt).toLocaleString("th-TH", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+          </span>
+          {" — "}
+          {latestCorrection.reason}
+          {corrections.length > 1 && ` (แก้ไขทั้งหมด ${corrections.length} ครั้ง)`}
+        </p>
+      )}
 
       {data.keyFigure && (
         <div className="surface-panel p-5">

@@ -43,6 +43,7 @@ Content-Type: application/json
 
   "reports": [
     {
+      "report_key": "bot-ne-econ-index", // RECOMMENDED: stable id of this story within the edition (see "Re-posting")
       "sector_slug": "macro-economy",   // must be one of the 14 seeded slugs (see below)
       "kind": "lead",                   // lead | story | digest
       "headline": "…",
@@ -65,6 +66,8 @@ Content-Type: application/json
         "next_steps": ["…", "…"],               // optional array of short strings, in order
         "uncertainty": "…",
         "method_note": "…",
+        "method_code": "MC-PCTL-01",            // optional: links a Method Card (code or method_id uuid)
+        "correction_note": "…",                 // optional: why the content changed on a re-post (shown to readers)
         "word_count": 320,
         "read_minutes": 2,
         "validation_status": "passed",
@@ -139,17 +142,39 @@ look alarming and the badge stops meaning anything. Aim for **most stories `stea
 - **Forces visibility flags**: reports get `is_demo=0, status='published', review_status='approved'`;
   the edition gets `is_demo=0, status='published'`; observations get `quality_status='verified'`.
   (You do not set these — the server does.)
-- **Idempotent**: re-POSTing the same `date`+`slot` deletes that edition's previous
-  `generated_by='codex'` reports and re-inserts — safe to retry.
-- Creates report bodies as version 1 (`is_current=1`) and links sources.
+- **Idempotent, with version history** — see "Re-posting" below. Safe to retry.
+- Links the Method Card from `method_code` / `method_id` (unknown codes → warning, not linked).
+  Valid codes are listed at `GET /api/methods`.
+
+## Re-posting an edition (corrections & version history)
+
+Each report is matched within its edition by **`report_key`** (lowercase `a-z 0-9 - _ : .`,
+≤ 96 chars, unique within the payload — e.g. a slug of the topic: `"flood-relief-registration"`).
+If you omit it, the server derives one from `sector_slug` + `headline`, so changing the headline
+of a key-less story counts as a *different* story. **Send a stable `report_key` for every report.**
+
+On a re-POST of the same `date`+`slot`:
+- **Same key, same content** → nothing new is written; the story keeps its id and version.
+- **Same key, changed content** (any `body_*`, checklist, next_steps, uncertainty, method_note or
+  method) → the story keeps its **id and URL**; the old version is kept as `superseded`
+  (or `corrected` when you send `correction_note`) and a new version N+1 becomes current. A
+  correction record is written and readers see "แก้ไขแล้ว — <correction_note>" on the article.
+  Send `correction_note` (Thai, one sentence, e.g. "แก้จำนวนครัวเรือนตามประกาศฉบับใหม่")
+  whenever you change facts.
+- **Story missing from the new payload** → it is **withdrawn** (hidden from the site, kept for
+  history). Re-sending the same key later publishes it again.
+- Headline / dek / key figure / status changes update the story in place (no new version).
 
 ## Response
 
 ```json
 { "ok": true, "editionId": "…", "editionDate": "2026-09-06", "slot": "06:00",
-  "sources": 5, "reports": 8, "skippedReports": 0, "observations": 0, "skippedObs": 0,
-  "visibleReports": 8, "warnings": [] }
+  "sources": 5, "reports": 8, "skippedReports": 0,
+  "created": 8, "updated": 0, "newVersions": 0, "withdrawn": 0,
+  "observations": 0, "skippedObs": 0, "visibleReports": 8, "warnings": [] }
 ```
+- `created` / `updated` = new stories vs. stories matched by `report_key`; `newVersions` = matched
+  stories whose content changed; `withdrawn` = stories of this edition not in the payload.
 - `visibleReports` = how many the website will actually show. If it is 0, the payload had no valid report.
 - `warnings[]` = non-fatal issues the server auto-corrected or skipped (see below). Log these; they
   do not fail the run but tell you what to fix in the payload.

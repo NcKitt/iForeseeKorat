@@ -64,6 +64,8 @@ export type StoryDetail = StoryCard & {
   checklistTitle?: string | null;
   checklist?: string[] | null;
   nextSteps?: string[] | null;
+  /** ประวัติการแก้ไขหลังเผยแพร่ ใหม่สุดก่อน */
+  corrections?: { fromVersion: number; toVersion: number; reason: string; createdAt: string }[];
   uncertainty: string | null;
   methodNote: string | null;
   wordCount: number | null;

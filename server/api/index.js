@@ -5,7 +5,7 @@
 import express from "express";
 import mysql from "mysql2/promise";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 // Minimal .env loader (no dependency). Secrets live in server-only .env, never in git.
 try {
@@ -254,6 +254,11 @@ app.get("/api/stories/:id", wrap(async (req, res) => {
        WHERE rs.report_version_id=? AND s.is_demo=0`, [v.id]);
     sources = srows.map(toSource);
   }
+  const corrections = (await q(
+    `SELECT from_version, to_version, reason, created_at FROM corrections WHERE report_id=? ORDER BY to_version DESC`,
+    [req.params.id])).map((c) => ({
+    fromVersion: c.from_version, toVersion: c.to_version, reason: c.reason, createdAt: c.created_at,
+  }));
   let method = null;
   if (v?.method_id) {
     const mrows = await q(
@@ -271,6 +276,7 @@ app.get("/api/stories/:id", wrap(async (req, res) => {
     engineProvider: v?.engine_provider ?? null, engineModel: v?.engine_model ?? null,
     promptVersion: v?.prompt_version ?? null, schemaVersion: v?.schema_version ?? null,
     validationStatus: v?.validation_status ?? null, confidenceNote: v?.confidence_note ?? null, method, sources,
+    corrections,
   });
 }));
 
@@ -519,6 +525,23 @@ const strList = (v) => {
   const out = arr.filter((s) => typeof s === "string").map((s) => s.trim().slice(0, 400)).filter(Boolean).slice(0, 12);
   return out.length > 0 ? out : null;
 };
+// คีย์ประจำข่าวภายในฉบับ: ใช้ report_key จาก Codex ถ้าถูกรูปแบบ ไม่งั้นสร้างจากด้าน + พาดหัว
+// (สูตรเดียวกับ db/mysql/05_report_keys.sql เพื่อให้ข่าวที่ ingest ก่อน migration จับคู่ได้)
+const REPORT_KEY_RE = /^[a-z0-9][a-z0-9\-_:.]{0,95}$/;
+function reportKeyOf(r) {
+  const given = r.report_key == null ? "" : String(r.report_key).trim().toLowerCase();
+  if (REPORT_KEY_RE.test(given) && !given.startsWith("auto:")) return given;
+  const headline = String(r.headline).replace(/^ +| +$/g, "");
+  return `auto:${r.sector_slug}:${createHash("sha1").update(headline, "utf8").digest("hex").slice(0, 12)}`;
+}
+// ลายเซ็นเนื้อหาของเวอร์ชัน ใช้ตัดสินว่าการส่งซ้ำ “เปลี่ยนเนื้อหา” หรือไม่
+function versionSignature(x) {
+  return JSON.stringify([
+    x.claim_type, x.body_what_changed ?? "", x.body_evidence ?? "", x.body_affected ?? "", x.body_next ?? "",
+    x.checklist_title ?? null, strList(x.checklist), strList(x.next_steps),
+    x.uncertainty ?? null, x.method_note ?? null, x.method_id ?? null,
+  ]);
+}
 const jsonText = (v) => {
   if (v == null) return "{}";
   if (typeof v === "string") { try { JSON.parse(v); return v; } catch { return "{}"; } }
@@ -601,11 +624,22 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
       srcMap.set(s.code, sr[0].id);
     }
 
-    // 3) idempotent: drop this edition's previous codex reports (versions/links cascade)
-    await conn.query(`DELETE FROM reports WHERE edition_id=? AND generated_by='codex'`, [editionId]);
+    // Method Cards: accept method_id (uuid) or method_code (e.g. "MC-PCTL-01")
+    const [mRows] = await conn.query(`SELECT id, code FROM analysis_methods`);
+    const methodById = new Set(mRows.map((m) => m.id));
+    const methodByCode = new Map(mRows.map((m) => [m.code, m.id]));
+
+    // 3) reports keyed by (edition, report_key): a re-POST updates in place (same id,
+    //    so shared links keep working) and adds a new version only when the content
+    //    changed. Codex reports of this edition missing from the payload are withdrawn
+    //    (hidden, kept for history) instead of deleted.
+    const [existingRows] = await conn.query(
+      `SELECT id, report_key, status FROM reports WHERE edition_id=? AND generated_by='codex'`, [editionId]);
+    const existingByKey = new Map(existingRows.filter((x) => x.report_key).map((x) => [x.report_key, x]));
+    const seenKeys = new Set();
 
     // 4) reports + versions + source links (flags forced: published/approved/not-demo)
-    let reportCount = 0, skippedReports = 0;
+    let reportCount = 0, skippedReports = 0, created = 0, updated = 0, newVersions = 0;
     const reps = Array.isArray(p.reports) ? p.reports : [];
     for (let i = 0; i < reps.length; i++) {
       const r = reps[i];
@@ -615,6 +649,16 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
         warnings.push(`report[${i}] skipped: unknown sector_slug "${r.sector_slug}"`);
         continue;
       }
+      const reportKey = reportKeyOf(r);
+      if (r.report_key != null && reportKey.startsWith("auto:")) {
+        warnings.push(`report[${i}] report_key "${r.report_key}" invalid (a-z 0-9 - _ : . up to 96) -> "${reportKey}"`);
+      }
+      if (seenKeys.has(reportKey)) {
+        skippedReports++;
+        warnings.push(`report[${i}] skipped: duplicate report_key "${reportKey}" in this payload`);
+        continue;
+      }
+      seenKeys.add(reportKey);
       const kind = coerce(r.kind, OK_KIND, "story");
       if (r.kind && kind !== r.kind) warnings.push(`report[${i}] kind "${r.kind}" -> "story"`);
       const statusLevel = coerce(r.status_level, OK_STATUS, "steady");
@@ -622,39 +666,98 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
       const minTier = validTiers.has(r.min_tier) ? r.min_tier : "pulse";
       if (r.min_tier && minTier !== r.min_tier) warnings.push(`report[${i}] min_tier "${r.min_tier}" -> "pulse"`);
 
-      const reportId = randomUUID();
-      await conn.query(
-        `INSERT INTO reports (id, edition_id, sector_slug, kind, headline, dek, status_level, key_figure,
-           key_figure_label, trend, impact_teaser, min_tier, status, review_status, reviewed_at, as_of,
-           sort_order, is_demo, pipeline_run_id, generated_by)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'published', 'approved', NOW(), NOW(), ?, 0, ?, 'codex')`,
-        [reportId, editionId, r.sector_slug, kind, String(r.headline), r.dek ?? "", statusLevel,
-         r.key_figure ?? null, r.key_figure_label ?? null, r.trend ?? null, r.impact_teaser ?? null,
-         minTier, intOr(r.sort_order, i), pipelineRunId]);
-
       const v = r.version || r.body || {};
       const claimType = coerce(v.claim_type, OK_CLAIM, "fact");
       if (v.claim_type && claimType !== v.claim_type) warnings.push(`report[${i}].version claim_type "${v.claim_type}" -> "fact"`);
-      const versionId = randomUUID();
       const checklist = strList(v.checklist);
       const nextSteps = strList(v.next_steps);
       if (v.checklist != null && !checklist) warnings.push(`report[${i}].version checklist ignored: expected array of strings`);
       if (v.next_steps != null && !nextSteps) warnings.push(`report[${i}].version next_steps ignored: expected array of strings`);
-      await conn.query(
-        `INSERT INTO report_versions (id, report_id, version, claim_type, body_what_changed, body_evidence,
-           body_affected, body_next, checklist_title, checklist, next_steps,
-           uncertainty, method_note, word_count, read_minutes, version_status,
-           is_current, published_at, retrieved_at, engine_provider, engine_model, prompt_version, schema_version,
-           validation_status, confidence_note)
-         VALUES (?,?,1,?,?,?,?,?,?,?,?,?,?,?,?, 'current', 1, CURRENT_TIMESTAMP, NOW(), 'openai', ?, ?, ?, ?, ?)`,
-        [versionId, reportId, claimType,
-         v.body_what_changed ?? v.what_changed ?? "", v.body_evidence ?? v.evidence ?? "",
-         v.body_affected ?? v.affected ?? "", v.body_next ?? v.next ?? "",
-         checklist ? (typeof v.checklist_title === "string" && v.checklist_title.trim() ? v.checklist_title.trim().slice(0, 160) : null) : null,
-         checklist ? JSON.stringify(checklist) : null,
-         nextSteps ? JSON.stringify(nextSteps) : null,
-         v.uncertainty ?? null, v.method_note ?? null, intOr(v.word_count, 0), intOr(v.read_minutes, 1),
-         engineModel, promptVersion, schemaVersion, v.validation_status ?? null, v.confidence_note ?? null]);
+      const methodRef = v.method_id ?? r.method_id ?? v.method_code ?? r.method_code ?? null;
+      let methodId = null;
+      if (methodRef != null) {
+        methodId = methodById.has(methodRef) ? methodRef : methodByCode.get(methodRef) ?? null;
+        if (!methodId) warnings.push(`report[${i}] method "${methodRef}" not found in analysis_methods — not linked`);
+      }
+      const body = {
+        claim_type: claimType,
+        body_what_changed: v.body_what_changed ?? v.what_changed ?? "",
+        body_evidence: v.body_evidence ?? v.evidence ?? "",
+        body_affected: v.body_affected ?? v.affected ?? "",
+        body_next: v.body_next ?? v.next ?? "",
+        checklist_title: checklist
+          ? (typeof v.checklist_title === "string" && v.checklist_title.trim() ? v.checklist_title.trim().slice(0, 160) : null)
+          : null,
+        checklist,
+        next_steps: nextSteps,
+        uncertainty: v.uncertainty ?? null,
+        method_note: v.method_note ?? null,
+        method_id: methodId,
+      };
+      const reportCols = [r.sector_slug, kind, String(r.headline), r.dek ?? "", statusLevel,
+        r.key_figure ?? null, r.key_figure_label ?? null, r.trend ?? null, r.impact_teaser ?? null,
+        minTier, intOr(r.sort_order, i), pipelineRunId];
+
+      const prev = existingByKey.get(reportKey);
+      let reportId, versionNo = 1, prevVersion = null;
+      if (prev) {
+        reportId = prev.id;
+        await conn.query(
+          `UPDATE reports SET sector_slug=?, kind=?, headline=?, dek=?, status_level=?, key_figure=?,
+             key_figure_label=?, trend=?, impact_teaser=?, min_tier=?, sort_order=?, pipeline_run_id=?,
+             status='published', review_status='approved', is_demo=0
+           WHERE id=?`, [...reportCols, reportId]);
+        const [cur] = await conn.query(
+          `SELECT id, version, claim_type, body_what_changed, body_evidence, body_affected, body_next,
+             checklist_title, checklist, next_steps, uncertainty, method_note, method_id
+           FROM report_versions WHERE report_id=? ORDER BY version DESC LIMIT 1`, [reportId]);
+        prevVersion = cur[0] ?? null;
+        updated++;
+      } else {
+        reportId = randomUUID();
+        await conn.query(
+          `INSERT INTO reports (id, edition_id, report_key, sector_slug, kind, headline, dek, status_level, key_figure,
+             key_figure_label, trend, impact_teaser, min_tier, sort_order, pipeline_run_id, status, review_status,
+             reviewed_at, as_of, is_demo, generated_by)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'published', 'approved', NOW(), NOW(), 0, 'codex')`,
+          [reportId, editionId, reportKey, ...reportCols]);
+        created++;
+      }
+
+      // ข่าวเดิมที่เนื้อหาไม่เปลี่ยน ใช้เวอร์ชันเดิม (ไม่สร้างเวอร์ชันซ้ำ) แค่เติมลิงก์แหล่งที่มาที่เพิ่มมา
+      let versionId;
+      if (prevVersion && versionSignature(prevVersion) === versionSignature(body)) {
+        versionId = prevVersion.id;
+      } else {
+        if (prevVersion) {
+          versionNo = prevVersion.version + 1;
+          await conn.query(
+            `UPDATE report_versions SET is_current=0, version_status=? WHERE report_id=? AND is_current=1`,
+            [v.correction_note ? "corrected" : "superseded", reportId]);
+          await conn.query(
+            `INSERT INTO corrections (id, report_id, from_version, to_version, reason) VALUES (?,?,?,?,?)`,
+            [randomUUID(), reportId, prevVersion.version, versionNo,
+             String(v.correction_note ?? r.correction_note ?? "ปรับปรุงเนื้อหาจากการส่งข้อมูลรอบเดิมอีกครั้ง").slice(0, 1000)]);
+          newVersions++;
+        }
+        versionId = randomUUID();
+        await conn.query(
+          `INSERT INTO report_versions (id, report_id, version, claim_type, body_what_changed, body_evidence,
+             body_affected, body_next, checklist_title, checklist, next_steps,
+             uncertainty, method_note, method_id, word_count, read_minutes, version_status, correction_note,
+             is_current, published_at, retrieved_at, engine_provider, engine_model, prompt_version, schema_version,
+             validation_status, confidence_note)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'current', ?, 1, CURRENT_TIMESTAMP, NOW(), 'openai', ?, ?, ?, ?, ?)`,
+          [versionId, reportId, versionNo, body.claim_type,
+           body.body_what_changed, body.body_evidence, body.body_affected, body.body_next,
+           body.checklist_title,
+           body.checklist ? JSON.stringify(body.checklist) : null,
+           body.next_steps ? JSON.stringify(body.next_steps) : null,
+           body.uncertainty, body.method_note, body.method_id,
+           intOr(v.word_count, 0), intOr(v.read_minutes, 1),
+           prevVersion ? (v.correction_note ?? r.correction_note ?? null) : null,
+           engineModel, promptVersion, schemaVersion, v.validation_status ?? null, v.confidence_note ?? null]);
+      }
 
       for (const code of (r.source_codes || [])) {
         const sid = srcMap.get(code);
@@ -663,6 +766,16 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
       }
       reportCount++;
     }
+
+    // codex reports of this edition not in the payload: legacy rows without a key
+    // (pre-05 migration) are replaced as before; keyed rows are withdrawn, not deleted
+    await conn.query(
+      `DELETE FROM reports WHERE edition_id=? AND generated_by='codex' AND report_key IS NULL`, [editionId]);
+    const toWithdraw = existingRows.filter((x) => x.report_key && !seenKeys.has(x.report_key) && x.status !== "withdrawn");
+    for (const x of toWithdraw) {
+      await conn.query(`UPDATE reports SET status='withdrawn' WHERE id=?`, [x.id]);
+    }
+    const withdrawn = toWithdraw.length;
 
     // 5) optional observations (verified). Each row is isolated: a bad one (e.g. an
     //    indicator_id that does not exist) is skipped with a warning, not a 500.
@@ -705,7 +818,8 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
     await conn.commit();
     ok(res, {
       ok: true, editionId, editionDate: date, slot,
-      sources: srcMap.size, reports: reportCount, skippedReports, observations: obsCount, skippedObs,
+      sources: srcMap.size, reports: reportCount, skippedReports, created, updated, newVersions, withdrawn,
+      observations: obsCount, skippedObs,
       visibleReports: Number(vc[0].c), warnings,
     });
   } catch (e) {
