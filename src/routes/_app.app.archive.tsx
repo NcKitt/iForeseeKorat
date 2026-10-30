@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { SuggestInput } from "@/components/foresee/SuggestInput";
@@ -24,6 +24,9 @@ export const Route = createFileRoute("/_app/app/archive")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  // ?q= มาจาก “ดูข่าวที่ตรงทั้งหมด” ในช่องค้นหาที่หัวเว็บ
+  validateSearch: (search: Record<string, unknown>): { q?: string } =>
+    typeof search["q"] === "string" && search["q"] ? { q: search["q"] } : {},
   component: ArchivePage,
 });
 
@@ -57,7 +60,12 @@ function groupByDate(editions: ArchiveEdition[]) {
 }
 
 function ArchivePage() {
-  const [q, setQ] = useState("");
+  const { q: initialQ } = Route.useSearch();
+  const [q, setQ] = useState(initialQ ?? "");
+  // ค้นใหม่จากหัวเว็บขณะอยู่หน้านี้อยู่แล้ว → อัปเดตช่องค้นหาตาม
+  useEffect(() => {
+    if (initialQ !== undefined) setQ(initialQ);
+  }, [initialQ]);
   const [sector, setSector] = useState("all");
   const [slot, setSlot] = useState("all");
 

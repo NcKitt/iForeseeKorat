@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   CalendarDays,
   ClipboardList,
   Database,
   FlaskConical,
+  HelpCircle,
   LayoutGrid,
   MapPin,
   MoreHorizontal,
@@ -23,6 +24,8 @@ import {
 import { DisclaimerBlock, WatermarkOverlay } from "@/components/foresee/primitives";
 import { DecisionContextBar } from "@/components/foresee/DecisionContextBar";
 import { SectorDot } from "@/components/foresee/SectorTag";
+import { GlobalSearch } from "@/components/foresee/GlobalSearch";
+import { showWelcomeGuide } from "@/components/foresee/WelcomeGuide";
 import { OPEN_PILOT_LABELS, openPilotWatermark } from "@/lib/open-pilot";
 import { sectors } from "@/lib/foresee-data";
 import { SECTOR_GROUPS } from "@/lib/sector-groups";
@@ -43,6 +46,25 @@ const moreNav = [
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: LucideIcon }>;
 
 const sectorShort = (slug: string) => sectors.find((s) => s.slug === slug)?.short ?? slug;
+
+/** “วิธีใช้เว็บนี้” — กลับไปหน้าข่าวแล้วเปิดการ์ดแนะนำอีกครั้ง */
+function GuideButton({ className, onDone }: { className: string; onDone?: () => void }) {
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        showWelcomeGuide();
+        onDone?.();
+        navigate({ to: "/app" });
+      }}
+      className={className}
+    >
+      <HelpCircle className="h-4 w-4 shrink-0" aria-hidden />
+      วิธีใช้เว็บนี้
+    </button>
+  );
+}
 
 /** แถบเมนูข้างบนจอคอม: เมนูหลัก + 14 ด้านแยกกลุ่มตามสี + เมนูเพิ่มเติม (ชุดเดียวกับลิ้นชักบนมือถือ) */
 function SideNav() {
@@ -103,6 +125,7 @@ function SideNav() {
             {item.label}
           </Link>
         ))}
+        <GuideButton className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground" />
       </nav>
     </aside>
   );
@@ -136,7 +159,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="text-lg font-bold tracking-tight">iForesee</span>
             <span className="text-sm font-semibold text-primary-foreground">KORAT</span>
           </Link>
-          <div className="ml-auto flex items-center gap-2">
+          <GlobalSearch />
+          <div className="ml-auto hidden items-center gap-2 sm:flex">
             <Badge className="bg-primary-foreground text-primary">{OPEN_PILOT_LABELS.badge}</Badge>
             <span className="hidden text-xs text-primary-foreground xl:block">
               {OPEN_PILOT_LABELS.readOnly}
@@ -209,6 +233,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               </li>
             ))}
+            <li>
+              <GuideButton
+                onDone={() => setMoreOpen(false)}
+                className="flex min-h-12 w-full items-center gap-3 rounded-md border border-border px-3 text-sm text-foreground [&>svg]:h-5 [&>svg]:w-5 [&>svg]:text-teal"
+              />
+            </li>
           </ul>
           <p className="border-t border-border px-4 py-3 text-xs leading-relaxed text-muted-foreground">
             {OPEN_PILOT_LABELS.landingNote}

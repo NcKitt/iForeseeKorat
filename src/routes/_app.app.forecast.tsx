@@ -45,12 +45,16 @@ export const Route = createFileRoute("/_app/app/forecast")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  // ?district= มาจากช่องค้นหาที่หัวเว็บ: เปิดหน้าอำเภอที่ค้นโดยไม่เปลี่ยนการตั้งค่าของผู้ใช้
+  validateSearch: (search: Record<string, unknown>): { district?: string } =>
+    typeof search["district"] === "string" && search["district"] ? { district: search["district"] } : {},
   component: StrategicIntelligencePage,
 });
 
 function StrategicIntelligencePage() {
   const [moduleTab, setModuleTab] = useState("profile");
   const { data: prefs } = usePreferences();
+  const { district: searchedDistrict } = Route.useSearch();
   const { data, isPending, isError } = useQuery({
 
     queryKey: ["strategic-district-bundle"],
@@ -110,7 +114,7 @@ function StrategicIntelligencePage() {
                 <DistrictStrategicProfile
                   measures={measures}
                   districts={data.districts}
-                  preferredDistrict={prefs?.preferredDistrict ?? null}
+                  preferredDistrict={searchedDistrict ?? prefs?.preferredDistrict ?? null}
                 />
               </TabPanel>
               <TabPanel id="matrix" activeId={moduleTab}>

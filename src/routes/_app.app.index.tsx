@@ -10,6 +10,7 @@ import { UpcomingEvents } from "@/components/foresee/UpcomingEvents";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { FreshnessNotice } from "@/components/foresee/DataStatusPanel";
 import { FeedbackBox } from "@/components/foresee/FeedbackBox";
+import { WelcomeGuide } from "@/components/foresee/WelcomeGuide";
 
 const title = "หน้าหลักผู้บริหาร — iForesee KORAT";
 const description =
@@ -44,6 +45,7 @@ function AppHome() {
         description="แต่ละเรื่องบอกว่าเกิดอะไรขึ้น ใครได้รับผล และควรทำอะไรต่อ"
       />
 
+      <WelcomeGuide />
       <FreshnessNotice status={status} />
 
       {!isLoading && !hasEdition ? (
