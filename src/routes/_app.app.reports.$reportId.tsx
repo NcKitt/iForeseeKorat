@@ -13,6 +13,7 @@ import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { ReportEvidenceVisual } from "@/components/foresee/VerifiedVisualSections";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
 import { sectorLabel } from "@/components/foresee/AppliedScopeSummary";
+import { SectorTag } from "@/components/foresee/SectorTag";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -128,8 +129,11 @@ function StoryDetailView({ id }: { id: string }) {
         {(data.statusLevel === "watch" || data.statusLevel === "urgent") && (
           <StatusPill status={data.statusLevel} />
         )}
-        {data.sectorSlug && <span>{sectorLabel(data.sectorSlug)}</span>}
-        <span aria-hidden>·</span>
+        {data.sectorSlug && (
+          <Link to="/app/sectors/$slug" params={{ slug: data.sectorSlug }} className="hover:underline">
+            <SectorTag slug={data.sectorSlug} className="text-sm" />
+          </Link>
+        )}
         <span>
           {new Date(data.asOf).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })}
         </span>

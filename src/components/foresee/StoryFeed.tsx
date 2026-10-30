@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ChevronRight, Lock, Tag } from "lucide-react";
+import { ArrowRight, ChevronRight, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/foresee/primitives";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
 import { sectorLabel } from "@/components/foresee/AppliedScopeSummary";
+import { SectorDot, SectorTag } from "@/components/foresee/SectorTag";
+import { sectorGroup } from "@/lib/sector-groups";
 import { useScope, filterBySectors } from "@/lib/scope";
 import { useDemoTier } from "@/lib/demo-tier";
 import { fetchFrontPage, type StoryCard } from "@/lib/stories";
@@ -38,16 +40,11 @@ function LeadStory({ story }: { story: StoryCard }) {
   const allowed = hasAccess(story.minTier);
 
   return (
-    <article className="section-tint p-5 sm:p-6">
+    <article className={`section-tint border-l-4 p-5 sm:p-6 ${sectorGroup(story.sectorSlug).borderL}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge className="bg-primary text-primary-foreground">เรื่องเด่น</Badge>
         {isAlert(story) && <StatusPill status={story.statusLevel as "watch" | "urgent"} />}
-        {story.sectorSlug && (
-          <Badge variant="outline" className="border-teal/50 text-teal">
-            <Tag className="mr-1 h-3 w-3" aria-hidden />
-            {sectorLabel(story.sectorSlug)}
-          </Badge>
-        )}
+        {story.sectorSlug && <SectorTag slug={story.sectorSlug} className="py-1" />}
         {story.isDemo !== false && <DataOriginBadge isDemo={story.isDemo} />}
         {!allowed && (
           <Badge className="bg-amber-bg text-amber">
@@ -104,10 +101,7 @@ export function StoryRow({ story, hideSector = false }: { story: StoryCard; hide
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {story.statusLevel === "urgent" && <StatusPill status="urgent" className="px-2 py-0.5" />}
             {story.sectorSlug && !hideSector && (
-              <>
-                <span>{sectorLabel(story.sectorSlug)}</span>
-                <span aria-hidden>·</span>
-              </>
+              <SectorTag slug={story.sectorSlug} />
             )}
             <span>{formatShort(story.asOf)}</span>
           </span>
@@ -195,12 +189,13 @@ export function StoryFeed() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setChip(slug)}
-                className={`min-h-11 shrink-0 rounded-full border px-4 text-sm ${
+                className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm ${
                   active
                     ? "border-primary bg-primary font-semibold text-primary-foreground"
                     : "border-border bg-card font-medium text-foreground hover:border-teal"
                 }`}
               >
+                {slug && <SectorDot slug={slug} className={active ? "ring-2 ring-primary-foreground" : ""} />}
                 {slug ? `${sectorLabel(slug)} (${counts.get(slug)})` : `ทั้งหมด (${scoped.length})`}
               </button>
             );

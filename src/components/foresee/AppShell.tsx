@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
-  Compass,
   Database,
   FlaskConical,
+  LayoutGrid,
   MapPin,
   MoreHorizontal,
   Newspaper,
@@ -20,27 +20,89 @@ import {
 } from "@/components/ui/drawer";
 import { DisclaimerBlock, WatermarkOverlay } from "@/components/foresee/primitives";
 import { DecisionContextBar } from "@/components/foresee/DecisionContextBar";
+import { SectorDot } from "@/components/foresee/SectorTag";
 import { OPEN_PILOT_LABELS, openPilotWatermark } from "@/lib/open-pilot";
+import { sectors } from "@/lib/foresee-data";
+import { SECTOR_GROUPS } from "@/lib/sector-groups";
 
-const nav = [
-  { to: "/app", label: "ภาพรวม", icon: Newspaper },
-  { to: "/app/forecast", label: "ยุทธศาสตร์จากข้อมูล", icon: Compass },
-  { to: "/app/archive", label: "คลังรายงาน", icon: Archive },
-  { to: "/app/sources", label: "แหล่งข้อมูล", icon: Database },
-  { to: "/app/methods", label: "วิธีวิเคราะห์", icon: FlaskConical },
-] as const satisfies ReadonlyArray<{ to: string; label: string; icon: LucideIcon }>;
-
-// เมนูล่างบนมือถือ: 3 ปลายทางที่ใช้บ่อย + “เพิ่มเติม” สำหรับหน้าความโปร่งใส
-const bottomNav = [
+// ชื่อเมนูชุดเดียวกันทั้งจอคอม (แถบข้าง) และมือถือ (เมนูล่าง) เพื่อไม่ให้ผู้ใช้สับสน
+const mainNav = [
   { to: "/app", label: "ข่าว", icon: Newspaper },
+  { to: "/app/sectors", label: "ด้าน", icon: LayoutGrid },
   { to: "/app/forecast", label: "อำเภอ", icon: MapPin },
-  { to: "/app/archive", label: "คลัง", icon: Archive },
+  { to: "/app/archive", label: "คลังข่าว", icon: Archive },
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: LucideIcon }>;
 
 const moreNav = [
-  { to: "/app/sources", label: "ทะเบียนแหล่งข้อมูล", icon: Database },
-  { to: "/app/methods", label: "วิธีวิเคราะห์และความโปร่งใส", icon: FlaskConical },
+  { to: "/app/sources", label: "แหล่งข้อมูล", icon: Database },
+  { to: "/app/methods", label: "เราทำงานอย่างไร", icon: FlaskConical },
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: LucideIcon }>;
+
+const sectorShort = (slug: string) => sectors.find((s) => s.slug === slug)?.short ?? slug;
+
+/** แถบเมนูข้างบนจอคอม: เมนูหลัก + 14 ด้านแยกกลุ่มตามสี + หน้าความโปร่งใส */
+function SideNav() {
+  const navLink =
+    "flex min-h-10 items-center gap-2.5 rounded-md px-3 text-sm text-foreground hover:bg-muted";
+  return (
+    <aside
+      aria-label="เมนูข้าง"
+      className="sticky top-[var(--app-header-h,8rem)] hidden h-[calc(100dvh_-_var(--app-header-h,8rem))] w-60 shrink-0 overflow-y-auto border-r border-border bg-card px-3 py-4 lg:block"
+    >
+      <nav aria-label="เมนูหลัก" className="space-y-0.5">
+        {mainNav.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            activeOptions={{ exact: item.to === "/app" || item.to === "/app/sectors" }}
+            activeProps={{ className: "bg-primary font-bold text-primary-foreground hover:bg-primary" }}
+            className={navLink}
+          >
+            <item.icon className="h-4 w-4 shrink-0" aria-hidden />
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+
+      <nav aria-label="ด้านต่าง ๆ" className="mt-5 space-y-4 border-t border-border pt-4">
+        {SECTOR_GROUPS.map((g) => (
+          <div key={g.id}>
+            <p className={`px-3 text-xs font-bold ${g.text}`}>{g.label}</p>
+            <ul className="mt-1 space-y-0.5">
+              {g.slugs.map((slug) => (
+                <li key={slug}>
+                  <Link
+                    to="/app/sectors/$slug"
+                    params={{ slug }}
+                    activeProps={{ className: `${g.bg} font-bold` }}
+                    className="flex min-h-9 items-center gap-2.5 rounded-md px-3 text-sm text-foreground hover:bg-muted"
+                  >
+                    <SectorDot slug={slug} />
+                    <span className="truncate">{sectorShort(slug)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <nav aria-label="ความโปร่งใส" className="mt-5 space-y-0.5 border-t border-border pt-4">
+        {moreNav.map((item) => (
+          <Link
+            key={item.to}
+            to={item.to}
+            activeProps={{ className: "bg-muted font-bold" }}
+            className="flex min-h-9 items-center gap-2.5 rounded-md px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <item.icon className="h-4 w-4 shrink-0" aria-hidden />
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+    </aside>
+  );
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -50,31 +112,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isReport = pathname.startsWith("/app/reports/");
   const moreActive = moreNav.some((m) => pathname.startsWith(m.to));
 
+  // วัดความสูงจริงของหัวที่ติดจอ ให้แถบเมนูข้างวางชิดใต้หัวพอดีทุกขนาดจอ
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const apply = () => document.documentElement.style.setProperty("--app-header-h", `${el.offsetHeight}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-30 border-b border-border bg-primary text-primary-foreground">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-1.5 sm:py-2">
+      <header ref={headerRef} className="sticky top-0 z-30 border-b border-border bg-primary text-primary-foreground">
+        <div className="flex items-center gap-3 px-4 py-1.5 sm:py-2">
           <Link to="/" className="flex min-h-11 min-w-0 shrink-0 items-center gap-2">
             <span className="text-lg font-bold tracking-tight">iForesee</span>
             <span className="text-sm font-semibold text-primary-foreground">KORAT</span>
           </Link>
-
-          {/* จอคอม: เมนูหลักอยู่บนแถบหัว (แทนแถบข้างเดิม) เพื่อคืนความกว้างให้เนื้อหา */}
-          <nav aria-label="เมนูหลัก" className="ml-4 hidden items-center gap-1 lg:flex">
-            {nav.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                activeOptions={{ exact: item.to === "/app" }}
-                activeProps={{ className: "border-teal-foreground font-bold text-primary-foreground" }}
-                inactiveProps={{ className: "border-transparent text-primary-foreground/80" }}
-                className="flex min-h-11 items-center border-b-[3px] px-3 text-sm hover:text-primary-foreground"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-
           <div className="ml-auto flex items-center gap-2">
             <Badge className="bg-primary-foreground text-primary">{OPEN_PILOT_LABELS.badge}</Badge>
             <span className="hidden text-xs text-primary-foreground xl:block">
@@ -85,19 +142,23 @@ export function AppShell({ children }: { children: ReactNode }) {
         {!isReport && <DecisionContextBar />}
       </header>
 
-      <main className="relative mx-auto min-w-0 max-w-7xl px-4 pb-24 pt-5 sm:px-8 sm:pt-8 lg:pb-8">
-        <WatermarkOverlay text={watermark} />
-        <div className="relative z-10 space-y-8">{children}</div>
-        <footer className="relative z-10 mt-10">
-          <DisclaimerBlock variant="full" />
-        </footer>
-      </main>
+      <div className="flex">
+        <SideNav />
+        <main className="relative mx-auto min-w-0 max-w-7xl flex-1 px-4 pb-24 pt-5 sm:px-8 sm:pt-8 lg:pb-8">
+          <WatermarkOverlay text={watermark} />
+          <div className="relative z-10 space-y-8">{children}</div>
+          <footer className="relative z-10 mt-10">
+            <DisclaimerBlock variant="full" />
+          </footer>
+        </main>
+      </div>
 
+      {/* มือถือ: เมนูล่างอยู่ในระยะนิ้วโป้ง ชื่อเดียวกับแถบข้างบนจอคอม */}
       <nav
         aria-label="เมนูหลัก"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
-        {bottomNav.map((item) => (
+        {mainNav.map((item) => (
           <Link
             key={item.to}
             to={item.to}

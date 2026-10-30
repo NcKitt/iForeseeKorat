@@ -7,6 +7,7 @@ import { SegmentedTabs, TabPanel } from "@/components/foresee/SegmentedTabs";
 import { SectorVisualSection } from "@/components/foresee/VerifiedVisualSections";
 import { StoryRow } from "@/components/foresee/StoryFeed";
 import { fetchSectorStories, fetchSectors } from "@/lib/stories";
+import { sectorGroup } from "@/lib/sector-groups";
 
 const TABS = [
   { id: "news", label: "ข่าว" },
@@ -40,10 +41,20 @@ export function SectorTemplate({ slug }: { slug: string }) {
   if (!sectorsLoading && sectors && !sector) return <SectorNotFound slug={slug} />;
 
   const shown = showAllStories ? list : list.slice(0, STORY_PREVIEW);
+  const group = sectorGroup(slug);
 
   return (
     <div className="space-y-6">
       <div className="space-y-2">
+        {/* บอกกลุ่มของด้านด้วยสี และพากลับไปหน้ารวมทุกด้าน */}
+        <Link
+          to="/app/sectors"
+          className={`inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-bold ${group.bg} ${group.text}`}
+        >
+          <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${group.dot}`} />
+          {group.label}
+          <span aria-hidden>· ดูทุกด้าน</span>
+        </Link>
         <PageHeader title={sector ? `ด้าน${sector.name}` : "กำลังโหลดข้อมูลด้าน…"} />
         <p className="text-sm text-muted-foreground">
           {list.length > 0

@@ -22,6 +22,7 @@ import { Route as AppAppMethodsRouteImport } from './routes/_app.app.methods'
 import { Route as AppAppMyDomainsRouteImport } from './routes/_app.app.my-domains'
 import { Route as AppAppSourcesRouteImport } from './routes/_app.app.sources'
 import { Route as AppAppReportsReportIdRouteImport } from './routes/_app.app.reports.$reportId'
+import { Route as AppAppSectorsIndexRouteImport } from './routes/_app.app.sectors.index'
 import { Route as AppAppSectorsSlugRouteImport } from './routes/_app.app.sectors.$slug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -88,6 +89,11 @@ const AppAppReportsReportIdRoute = AppAppReportsReportIdRouteImport.update({
   path: '/app/reports/$reportId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAppSectorsIndexRoute = AppAppSectorsIndexRouteImport.update({
+  id: '/app/sectors/',
+  path: '/app/sectors/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAppSectorsSlugRoute = AppAppSectorsSlugRouteImport.update({
   id: '/app/sectors/$slug',
   path: '/app/sectors/$slug',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/app/': typeof AppAppIndexRoute
   '/app/reports/$reportId': typeof AppAppReportsReportIdRoute
   '/app/sectors/$slug': typeof AppAppSectorsSlugRoute
+  '/app/sectors/': typeof AppAppSectorsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/app': typeof AppAppIndexRoute
   '/app/reports/$reportId': typeof AppAppReportsReportIdRoute
   '/app/sectors/$slug': typeof AppAppSectorsSlugRoute
+  '/app/sectors': typeof AppAppSectorsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -140,6 +148,7 @@ export interface FileRoutesById {
   '/_app/app/': typeof AppAppIndexRoute
   '/_app/app/reports/$reportId': typeof AppAppReportsReportIdRoute
   '/_app/app/sectors/$slug': typeof AppAppSectorsSlugRoute
+  '/_app/app/sectors/': typeof AppAppSectorsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -157,6 +166,7 @@ export interface FileRouteTypes {
     | '/app/'
     | '/app/reports/$reportId'
     | '/app/sectors/$slug'
+    | '/app/sectors/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -172,6 +182,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/app/reports/$reportId'
     | '/app/sectors/$slug'
+    | '/app/sectors'
   id:
     | '__root__'
     | '/'
@@ -188,6 +199,7 @@ export interface FileRouteTypes {
     | '/_app/app/'
     | '/_app/app/reports/$reportId'
     | '/_app/app/sectors/$slug'
+    | '/_app/app/sectors/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -290,6 +302,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppReportsReportIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/app/sectors/': {
+      id: '/_app/app/sectors/'
+      path: '/app/sectors'
+      fullPath: '/app/sectors/'
+      preLoaderRoute: typeof AppAppSectorsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/app/sectors/$slug': {
       id: '/_app/app/sectors/$slug'
       path: '/app/sectors/$slug'
@@ -311,6 +330,7 @@ interface AppRouteChildren {
   AppAppIndexRoute: typeof AppAppIndexRoute
   AppAppReportsReportIdRoute: typeof AppAppReportsReportIdRoute
   AppAppSectorsSlugRoute: typeof AppAppSectorsSlugRoute
+  AppAppSectorsIndexRoute: typeof AppAppSectorsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -324,6 +344,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAppIndexRoute: AppAppIndexRoute,
   AppAppReportsReportIdRoute: AppAppReportsReportIdRoute,
   AppAppSectorsSlugRoute: AppAppSectorsSlugRoute,
+  AppAppSectorsIndexRoute: AppAppSectorsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
