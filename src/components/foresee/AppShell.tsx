@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
+  CalendarDays,
   Database,
   FlaskConical,
   LayoutGrid,
@@ -34,13 +35,14 @@ const mainNav = [
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: LucideIcon }>;
 
 const moreNav = [
+  { to: "/app/calendar", label: "ปฏิทินล่วงหน้า", icon: CalendarDays },
   { to: "/app/sources", label: "แหล่งข้อมูล", icon: Database },
   { to: "/app/methods", label: "เราทำงานอย่างไร", icon: FlaskConical },
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: LucideIcon }>;
 
 const sectorShort = (slug: string) => sectors.find((s) => s.slug === slug)?.short ?? slug;
 
-/** แถบเมนูข้างบนจอคอม: เมนูหลัก + 14 ด้านแยกกลุ่มตามสี + หน้าความโปร่งใส */
+/** แถบเมนูข้างบนจอคอม: เมนูหลัก + 14 ด้านแยกกลุ่มตามสี + เมนูเพิ่มเติม (ชุดเดียวกับลิ้นชักบนมือถือ) */
 function SideNav() {
   const navLink =
     "flex min-h-10 items-center gap-2.5 rounded-md px-3 text-sm text-foreground hover:bg-muted";
@@ -87,7 +89,7 @@ function SideNav() {
         ))}
       </nav>
 
-      <nav aria-label="ความโปร่งใส" className="mt-5 space-y-0.5 border-t border-border pt-4">
+      <nav aria-label="เพิ่มเติม" className="mt-5 space-y-0.5 border-t border-border pt-4">
         {moreNav.map((item) => (
           <Link
             key={item.to}

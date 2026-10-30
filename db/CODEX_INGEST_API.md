@@ -183,6 +183,53 @@ On a re-POST of the same `date`+`slot`:
 
 For a no-change run: `{ "ok": true, "no_change": true }`.
 
+## Calendar events (forward calendar)
+
+The website page **ปฏิทินล่วงหน้า** (`/app/calendar`) and the home-page box "เร็ว ๆ นี้" show
+dated events that matter to Korat in the next 7/30/90 days. Send them either:
+
+- inside a normal run: add an `events: [...]` array to the `/api/ingest` body, or
+- on their own (no edition is created): `POST /api/ingest/events` with
+  `{ "sources": [...optional...], "events": [...] }` — same `Authorization: Bearer` token.
+
+```json
+{
+  "event_key": "bot-ne-econ-2026-10",           // required, stable: a-z 0-9 - _ : . (≤96). Re-sending updates it.
+  "title": "ธปท. แถลงภาวะเศรษฐกิจภาคอีสาน เดือน ต.ค.",// required
+  "start_date": "2026-11-17",                    // required, YYYY-MM-DD (Thai date of the event)
+  "end_date": null,                              // optional, for multi-day events (festivals, seasons)
+  "time_text": "09:30",                          // optional free text, e.g. "09:00-12:00"
+  "event_type": "data_release",                  // data_release | deadline | meeting | festival | season | policy | other
+  "date_certainty": "confirmed",                 // confirmed (official schedule) | tentative (may move) | estimated (seasonal/expected)
+  "sector_slug": "macro-economy",                // one of the 14 slugs (optional)
+  "district_slug": "amphoe-3015",                // optional; omit = whole province
+  "status_level": "steady",                      // good | steady | watch | urgent
+  "summary": "สิ่งที่จะเกิดขึ้น 1–2 ประโยค",
+  "why_it_matters": "ใครได้รับผล / ควรเตรียมอะไร 1–2 ประโยค",
+  "source_code": "BOT-NE-CALENDAR-2026",         // REQUIRED: in sources[] of this POST or already registered
+  "source_url": "https://…/announcement",        // optional deep link to the announcement itself
+  "report_key": "macro-ne-econ-preview"             // optional: link to a story (or "report_id")
+}
+```
+
+Rules:
+- **Only real, sourced events.** An event without a resolvable `source_code` is skipped
+  (warning). Do not invent dates; if the date is only expected (e.g. flood season), use
+  `date_certainty: "estimated"`; if announced but may change, `"tentative"`.
+- Events are **not** tied to a run: an event stays until its date passes. Do not resend all
+  events every run — send new ones and changes.
+- To **postpone / cancel / withdraw** an event already sent, send just the key and status:
+  `{ "event_key": "…", "status": "postponed", "status_note": "เลื่อนเป็น 3 ธ.ค." }`
+  (`status`: `scheduled` | `postponed` | `cancelled` | `done` | `withdrawn`). `withdrawn` hides it.
+  To move it to a new date, resend the full event with the same `event_key` and new `start_date`.
+- Response adds `events`, `skippedEvents`, `eventsCreated`, `eventsUpdated` (+ `warnings`).
+- Read back: `GET https://iforesee4you.com/api/calendar?days=90` (optional `sectors=a,b`).
+
+Good event sources for Korat: release calendars of สศช./สนง.สถิติ/ธปท. (e.g. dates of the
+regional economic report, CPI, MPC meetings), จังหวัด/อบจ. announcements (festivals, closing
+dates for grants/registration), กรมอุตุฯ/กรมชลประทาน (seasonal warnings), and announced
+government policy effective dates.
+
 ## Large & imperfect payloads are OK
 
 The endpoint is tolerant (up to **25 MB** per POST), so send full, rich content — you do **not**

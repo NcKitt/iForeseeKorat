@@ -9,6 +9,7 @@ import {
 } from "@/components/foresee/primitives";
 import { StoryFeed } from "@/components/foresee/StoryFeed";
 import { OverviewRail } from "@/components/foresee/OverviewRail";
+import { UpcomingEvents } from "@/components/foresee/UpcomingEvents";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { DataStatusPanel, FreshnessNotice } from "@/components/foresee/DataStatusPanel";
 import { DecisionStrip } from "@/components/foresee/DecisionStrip";
@@ -69,6 +70,8 @@ function AppHome() {
                 description="แตะเรื่องที่สนใจเพื่ออ่านเต็ม พร้อมแหล่งที่มา"
               />
               <StoryFeed />
+              {/* มือถือไม่มีคอลัมน์ขวา จึงแสดง “เร็ว ๆ นี้” ใต้ข่าว (เฉพาะเมื่อมีเหตุการณ์) */}
+              <UpcomingEvents hideWhenEmpty className="mt-6 lg:hidden" />
             </section>
             <OverviewRail />
           </div>

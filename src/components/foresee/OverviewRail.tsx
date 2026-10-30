@@ -13,6 +13,7 @@ import {
 } from "@/lib/strategic-analysis";
 import { fetchProvinceDistrictBundle } from "@/lib/verified-viz";
 import { fetchDataStatus, fetchFrontPage } from "@/lib/stories";
+import { UpcomingEvents } from "@/components/foresee/UpcomingEvents";
 
 /** แสดงคอลัมน์ขวาเฉพาะจอคอม — และไม่โหลดข้อมูลรายอำเภอบนมือถือ */
 function useIsDesktop() {
@@ -187,6 +188,7 @@ export function OverviewRail() {
   return (
     <aside aria-label="ข้อมูลประกอบ" className="space-y-4">
       <MyDistrictCard />
+      <UpcomingEvents />
       <StatusSummaryCard />
       <AboutDataCard />
     </aside>

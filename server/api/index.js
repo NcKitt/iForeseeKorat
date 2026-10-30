@@ -503,6 +503,57 @@ app.get("/api/observation-sources", wrap(async (req, res) => {
   ok(res, rows.map((r) => ({ id: r.id, name: r.name, owner: r.owner ?? null, url: r.url ?? null })));
 }));
 
+// ---- calendar (forward events) ----------------------------------------------
+function bangkokToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+const PUB_EVENT = `ce.is_demo = 0 AND ce.review_status = 'approved' AND ce.status <> 'withdrawn' AND ce.source_id IS NOT NULL`;
+
+app.get("/api/calendar", wrap(async (req, res) => {
+  const today = bangkokToday();
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.from ?? "")) ? String(req.query.from) : today;
+  const days = Math.min(Math.max(intOr(req.query.days, 90), 1), 400);
+  const limit = Math.min(Math.max(intOr(req.query.limit, 300), 1), 500);
+  const sectorList = String(req.query.sectors ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 20);
+  const params = [from, from, days];
+  let sectorSql = "";
+  if (sectorList.length > 0) {
+    sectorSql = ` AND ce.sector_slug IN (${sectorList.map(() => "?").join(",")})`;
+    params.push(...sectorList);
+  }
+  params.push(limit);
+  const rows = await q(
+    `SELECT ce.id, ce.event_key, ce.title, ce.summary, ce.why_it_matters, ce.event_type, ce.sector_slug,
+       ce.start_date, ce.end_date, ce.time_text, ce.date_certainty, ce.status_level, ce.status, ce.status_note,
+       ce.source_url, ce.updated_at,
+       d.slug AS district_slug, d.name_th AS district_name,
+       s.code AS source_code, s.name AS source_name, s.owner AS source_owner, s.url AS source_home,
+       pr.id AS report_id, pr.headline AS report_headline
+     FROM calendar_events ce
+     JOIN sources s ON s.id = ce.source_id
+     LEFT JOIN districts d ON d.id = ce.district_id
+     LEFT JOIN (SELECT r.id, r.headline FROM reports r JOIN editions e ON e.id = r.edition_id
+                WHERE ${PUB_REPORT} AND ${PUB_EDITION}) pr ON pr.id = ce.report_id
+     WHERE ${PUB_EVENT}
+       AND COALESCE(ce.end_date, ce.start_date) >= ?
+       AND ce.start_date < DATE_ADD(?, INTERVAL ? DAY)${sectorSql}
+     ORDER BY ce.start_date ASC, ce.time_text IS NULL, ce.time_text ASC, ce.title ASC
+     LIMIT ?`, params);
+  ok(res, {
+    from, days, today,
+    events: rows.map((r) => ({
+      id: r.id, key: r.event_key, title: r.title, summary: str(r.summary), whyItMatters: str(r.why_it_matters),
+      eventType: r.event_type, sectorSlug: str(r.sector_slug),
+      startDate: r.start_date, endDate: str(r.end_date), timeText: str(r.time_text),
+      dateCertainty: r.date_certainty, statusLevel: r.status_level, status: r.status, statusNote: str(r.status_note),
+      district: r.district_slug ? { slug: r.district_slug, name: r.district_name } : null,
+      source: { code: r.source_code, name: r.source_name, owner: str(r.source_owner), url: str(r.source_url) ?? str(r.source_home) },
+      report: r.report_id ? { id: r.report_id, headline: r.report_headline } : null,
+      updatedAt: r.updated_at,
+    })),
+  });
+}));
+
 // ============================================================ WRITE (ingest)
 // Codex POSTs one run's data here over HTTPS (its sandbox blocks raw MySQL).
 // The server enforces insertion order, publication flags, and idempotency.
@@ -547,6 +598,138 @@ const jsonText = (v) => {
   if (typeof v === "string") { try { JSON.parse(v); return v; } catch { return "{}"; } }
   try { return JSON.stringify(v); } catch { return "{}"; }
 };
+
+// แหล่งข้อมูลในชุดที่ส่งมา: upsert ตาม code แล้วคืน Map code -> id
+async function upsertSources(conn, list) {
+  const srcMap = new Map();
+  for (const s of (Array.isArray(list) ? list : [])) {
+    if (!s || !s.code) continue;
+    await conn.query(
+      `INSERT INTO sources (id, code, name, owner, url, reliability, is_primary, is_demo, source_type, published_at, retrieved_at)
+       VALUES (?,?,?,?,?,?,?,0,?,?,NOW())
+       ON DUPLICATE KEY UPDATE name=VALUES(name), owner=VALUES(owner), url=VALUES(url),
+         reliability=VALUES(reliability), is_primary=VALUES(is_primary), is_demo=0, retrieved_at=NOW()`,
+      [randomUUID(), s.code, s.name ?? s.code, s.owner ?? null, s.url ?? null, s.reliability ?? null, s.is_primary ? 1 : 0, s.source_type ?? null, s.published_at ?? null]);
+    const [sr] = await conn.query(`SELECT id FROM sources WHERE code=?`, [s.code]);
+    srcMap.set(s.code, sr[0].id);
+  }
+  return srcMap;
+}
+
+// ---- calendar events ---------------------------------------------------------
+const OK_EVENT_TYPE = new Set(["data_release", "deadline", "meeting", "festival", "season", "policy", "other"]);
+const OK_CERTAINTY = new Set(["confirmed", "tentative", "estimated"]);
+const OK_EVENT_STATUS = new Set(["scheduled", "postponed", "cancelled", "done", "withdrawn"]);
+const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)
+  && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const httpUrl = (v) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v.trim()) ? v.trim().slice(0, 2000) : null);
+const clip = (v, n) => (typeof v === "string" && v.trim() ? v.trim().slice(0, n) : null);
+
+/**
+ * upsert เหตุการณ์ในปฏิทินตาม event_key (ทุกเหตุการณ์ต้องมีแหล่งข้อมูล ไม่งั้นข้าม)
+ * ส่งแค่ { event_key, status, status_note } ได้ เพื่อเลื่อน/ยกเลิก/ถอนเหตุการณ์ที่เคยส่งแล้ว
+ */
+async function ingestEvents(conn, events, { srcMap, pipelineRunId, warnings }) {
+  const out = { events: 0, skippedEvents: 0, eventsCreated: 0, eventsUpdated: 0 };
+  const list = Array.isArray(events) ? events : [];
+  if (list.length === 0) return out;
+  const [secRows] = await conn.query(`SELECT slug FROM sectors`);
+  const validSectors = new Set(secRows.map((r) => r.slug));
+  const [dRows] = await conn.query(`SELECT id, slug FROM districts`);
+  const districtBySlug = new Map(dRows.map((d) => [d.slug, d.id]));
+  const districtIds = new Set(dRows.map((d) => d.id));
+  const skip = (i, why) => { out.skippedEvents++; warnings.push(`event[${i}] skipped: ${why}`); };
+  const seen = new Set();
+
+  for (let i = 0; i < list.length; i++) {
+    const ev = list[i] || {};
+    const key = ev.event_key != null ? String(ev.event_key).trim().toLowerCase() : "";
+    if (!REPORT_KEY_RE.test(key)) { skip(i, "event_key missing/invalid (a-z 0-9 - _ : . up to 96)"); continue; }
+    if (seen.has(key)) { skip(i, `duplicate event_key "${key}" in this payload`); continue; }
+    seen.add(key);
+    const [ex] = await conn.query(`SELECT id FROM calendar_events WHERE event_key=?`, [key]);
+    const existing = ex[0] ?? null;
+    const status = coerce(ev.status, OK_EVENT_STATUS, "scheduled");
+    if (ev.status && status !== ev.status) warnings.push(`event[${i}] status "${ev.status}" -> "scheduled"`);
+
+    // status-only update: เลื่อน / ยกเลิก / ถอน เหตุการณ์ที่เคยส่งมาแล้ว
+    if (!ev.title) {
+      if (!existing) { skip(i, `missing title (and no earlier event "${key}" to update)`); continue; }
+      await conn.query(`UPDATE calendar_events SET status=?, status_note=COALESCE(?, status_note) WHERE id=?`,
+        [status, clip(ev.status_note, 1000), existing.id]);
+      out.events++; out.eventsUpdated++;
+      continue;
+    }
+
+    const title = clip(ev.title, 300);
+    if (!title) { skip(i, "missing title"); continue; }
+    if (!isDate(ev.start_date)) { skip(i, "start_date must be YYYY-MM-DD"); continue; }
+    let endDate = ev.end_date == null || ev.end_date === "" ? null : ev.end_date;
+    if (endDate !== null && (!isDate(endDate) || endDate < ev.start_date)) {
+      warnings.push(`event[${i}] end_date "${ev.end_date}" invalid or before start_date — ignored`);
+      endDate = null;
+    }
+    if (endDate === ev.start_date) endDate = null;
+
+    // แหล่งข้อมูลบังคับ: ต้องอยู่ใน sources[] ของชุดนี้ หรือมีในระบบแล้ว
+    let sourceId = ev.source_code ? srcMap.get(ev.source_code) ?? null : null;
+    if (!sourceId && ev.source_code) {
+      const [sr] = await conn.query(`SELECT id FROM sources WHERE code=? AND is_demo=0`, [ev.source_code]);
+      sourceId = sr[0]?.id ?? null;
+    }
+    if (!sourceId) { skip(i, `source_code "${ev.source_code ?? ""}" not found — every event needs a registered source`); continue; }
+
+    let sector = ev.sector_slug ?? null;
+    if (sector !== null && !validSectors.has(sector)) {
+      warnings.push(`event[${i}] unknown sector_slug "${sector}" — stored without sector`);
+      sector = null;
+    }
+    let districtId = null;
+    const dRef = ev.district_slug ?? ev.district_id ?? null;
+    if (dRef != null) {
+      districtId = districtBySlug.get(dRef) ?? (districtIds.has(dRef) ? dRef : null);
+      if (!districtId) warnings.push(`event[${i}] district "${dRef}" not found — stored as whole province`);
+    }
+    let reportId = null;
+    if (ev.report_id || ev.report_key) {
+      const [rr] = ev.report_id
+        ? await conn.query(`SELECT id FROM reports WHERE id=?`, [ev.report_id])
+        : await conn.query(
+          `SELECT r.id FROM reports r JOIN editions e ON e.id=r.edition_id
+           WHERE r.report_key=? ORDER BY e.edition_date DESC, e.slot DESC LIMIT 1`, [String(ev.report_key).toLowerCase()]);
+      reportId = rr[0]?.id ?? null;
+      if (!reportId) warnings.push(`event[${i}] related report "${ev.report_id ?? ev.report_key}" not found — not linked`);
+    }
+    const eventType = coerce(ev.event_type, OK_EVENT_TYPE, "other");
+    if (ev.event_type && eventType !== ev.event_type) warnings.push(`event[${i}] event_type "${ev.event_type}" -> "other"`);
+    const certainty = coerce(ev.date_certainty, OK_CERTAINTY, "confirmed");
+    if (ev.date_certainty && certainty !== ev.date_certainty) warnings.push(`event[${i}] date_certainty "${ev.date_certainty}" -> "confirmed"`);
+    const level = coerce(ev.status_level, OK_STATUS, "steady");
+    if (ev.status_level && level !== ev.status_level) warnings.push(`event[${i}] status_level "${ev.status_level}" -> "steady"`);
+
+    const cols = [title, clip(ev.summary, 4000), clip(ev.why_it_matters, 4000), eventType, sector, districtId,
+      ev.start_date, endDate, clip(ev.time_text, 32), certainty, level, status, clip(ev.status_note, 1000),
+      sourceId, httpUrl(ev.source_url), reportId, pipelineRunId];
+    if (existing) {
+      await conn.query(
+        `UPDATE calendar_events SET title=?, summary=?, why_it_matters=?, event_type=?, sector_slug=?, district_id=?,
+           start_date=?, end_date=?, time_text=?, date_certainty=?, status_level=?, status=?, status_note=?,
+           source_id=?, source_url=?, report_id=?, pipeline_run_id=COALESCE(?, pipeline_run_id),
+           review_status='approved', is_demo=0
+         WHERE id=?`, [...cols, existing.id]);
+      out.eventsUpdated++;
+    } else {
+      await conn.query(
+        `INSERT INTO calendar_events (id, event_key, title, summary, why_it_matters, event_type, sector_slug, district_id,
+           start_date, end_date, time_text, date_certainty, status_level, status, status_note,
+           source_id, source_url, report_id, pipeline_run_id, review_status, is_demo)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'approved', 0)`, [randomUUID(), key, ...cols]);
+      out.eventsCreated++;
+    }
+    out.events++;
+  }
+  return out;
+}
 
 function checkIngestAuth(req, res) {
   const h = req.headers.authorization || "";
@@ -611,18 +794,7 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
     const warnings = [];
 
     // 2) sources upsert by code -> id map
-    const srcMap = new Map();
-    for (const s of (p.sources || [])) {
-      if (!s.code) continue;
-      await conn.query(
-        `INSERT INTO sources (id, code, name, owner, url, reliability, is_primary, is_demo, source_type, published_at, retrieved_at)
-         VALUES (?,?,?,?,?,?,?,0,?,?,NOW())
-         ON DUPLICATE KEY UPDATE name=VALUES(name), owner=VALUES(owner), url=VALUES(url),
-           reliability=VALUES(reliability), is_primary=VALUES(is_primary), is_demo=0, retrieved_at=NOW()`,
-        [randomUUID(), s.code, s.name ?? s.code, s.owner ?? null, s.url ?? null, s.reliability ?? null, s.is_primary ? 1 : 0, s.source_type ?? null, s.published_at ?? null]);
-      const [sr] = await conn.query(`SELECT id FROM sources WHERE code=?`, [s.code]);
-      srcMap.set(s.code, sr[0].id);
-    }
+    const srcMap = await upsertSources(conn, p.sources);
 
     // Method Cards: accept method_id (uuid) or method_code (e.g. "MC-PCTL-01")
     const [mRows] = await conn.query(`SELECT id, code FROM analysis_methods`);
@@ -806,6 +978,9 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
       }
     }
 
+    // 5b) optional calendar events (same rules as POST /api/ingest/events)
+    const ev = await ingestEvents(conn, p.events, { srcMap, pipelineRunId, warnings });
+
     // 6) close run + count what the site will actually show
     const [vc] = await conn.query(
       `SELECT COUNT(*) c FROM reports r JOIN editions e ON e.id=r.edition_id
@@ -819,12 +994,38 @@ app.post("/api/ingest", express.json({ limit: "25mb" }), wrap(async (req, res) =
     ok(res, {
       ok: true, editionId, editionDate: date, slot,
       sources: srcMap.size, reports: reportCount, skippedReports, created, updated, newVersions, withdrawn,
-      observations: obsCount, skippedObs,
+      observations: obsCount, skippedObs, ...ev,
       visibleReports: Number(vc[0].c), warnings,
     });
   } catch (e) {
     await conn.rollback();
     console.error("ingest failed:", e);
+    return res.status(422).json({
+      error: "ingest_failed",
+      detail: e && e.sqlMessage ? e.sqlMessage : String(e && e.message ? e.message : e),
+      code: e && e.code ? e.code : undefined,
+    });
+  } finally {
+    conn.release();
+  }
+}));
+
+// ปฏิทินไม่ผูกกับรอบ 06:00/16:00 จึงส่งแยกได้ (ไม่สร้างฉบับข่าว)
+app.post("/api/ingest/events", express.json({ limit: "5mb" }), wrap(async (req, res) => {
+  if (!checkIngestAuth(req, res)) return;
+  const p = req.body || {};
+  if (!Array.isArray(p.events)) return res.status(400).json({ error: "bad_events", detail: "events must be an array" });
+  const conn = await writer.getConnection();
+  try {
+    await conn.beginTransaction();
+    const warnings = [];
+    const srcMap = await upsertSources(conn, p.sources);
+    const ev = await ingestEvents(conn, p.events, { srcMap, pipelineRunId: null, warnings });
+    await conn.commit();
+    ok(res, { ok: true, sources: srcMap.size, ...ev, warnings });
+  } catch (e) {
+    await conn.rollback();
+    console.error("event ingest failed:", e);
     return res.status(422).json({
       error: "ingest_failed",
       detail: e && e.sqlMessage ? e.sqlMessage : String(e && e.message ? e.message : e),
