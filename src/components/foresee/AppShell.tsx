@@ -3,6 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   CalendarDays,
+  ClipboardList,
   Database,
   FlaskConical,
   LayoutGrid,
@@ -35,6 +36,7 @@ const mainNav = [
 ] as const satisfies ReadonlyArray<{ to: string; label: string; icon: LucideIcon }>;
 
 const moreNav = [
+  { to: "/app/my-domains", label: "สรุปสำหรับฉัน", icon: ClipboardList },
   { to: "/app/calendar", label: "ปฏิทินล่วงหน้า", icon: CalendarDays },
   { to: "/app/sources", label: "แหล่งข้อมูล", icon: Database },
   { to: "/app/methods", label: "เราทำงานอย่างไร", icon: FlaskConical },
@@ -147,7 +149,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex">
         <SideNav />
         <main className="relative mx-auto min-w-0 max-w-7xl flex-1 px-4 pb-24 pt-5 sm:px-8 sm:pt-8 lg:pb-8">
-          <WatermarkOverlay text={watermark} />
+          {/* ลายน้ำแสดงเฉพาะตอนพิมพ์ บนจอทำให้อ่านยาก (feedback ทีม) */}
+          <WatermarkOverlay text={watermark} className="hidden print:block" />
           <div className="relative z-10 space-y-8">{children}</div>
           <footer className="relative z-10 mt-10">
             <DisclaimerBlock variant="full" />

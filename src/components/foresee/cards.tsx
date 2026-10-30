@@ -15,7 +15,7 @@ export function MethodCard({ data }: { data: MethodCardData }) {
   return (
     <article className="surface-panel p-5">
       <header className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold text-foreground">Method Card</h3>
+        <h3 className="font-semibold text-foreground">วิธีวิเคราะห์</h3>
         <span className="font-mono text-xs text-muted-foreground">{data.methodId}</span>
       </header>
       <p className="mt-2 text-sm leading-relaxed text-foreground">{data.question}</p>
@@ -42,7 +42,7 @@ export function ModelCard({ data }: { data: ModelCardData }) {
   return (
     <article className="surface-panel p-5">
       <header className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold text-foreground">Model Card</h3>
+        <h3 className="font-semibold text-foreground">โมเดลที่ใช้</h3>
         <span className="font-mono text-xs text-muted-foreground">
           {data.modelId} · {data.version}
         </span>

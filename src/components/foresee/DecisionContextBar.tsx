@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, MapPin, SlidersHorizontal, UserRound, X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import {
   Drawer,
   DrawerClose,
@@ -34,7 +34,8 @@ function sameDraft(a: UserPreferences, b: UserPreferences) {
 }
 
 /**
- * แถบบริบทการตัดสินใจ (sticky) — แก้ไขแบบร่างแล้วกด “ใช้ตัวกรองนี้” เพียงครั้งเดียว
+ * แถบ “มุมมองของฉัน” — บรรทัดสรุปเดียวทุกขนาดจอ แตะแล้วเปิดแผ่นเลือกบทบาท อำเภอ และด้านที่สนใจ
+ * (เดิมจอคอมมีช่องเลือก 3 ช่อง + ปุ่ม “ใช้ตัวกรองแล้ว” ค้างอยู่ ทำให้ผู้ใช้งงว่าข่าวหายไปไหน)
  * การตั้งค่านี้ใช้จัดลำดับและกรองเนื้อหาที่แสดงเท่านั้น ไม่เปลี่ยนสิทธิ์การเข้าถึงข้อมูลใด ๆ
  */
 export function DecisionContextBar() {
@@ -49,30 +50,7 @@ export function DecisionContextBar() {
   const [initialized, setInitialized] = useState(false);
   const initializedRef = useRef(false);
   const dirtyRef = useRef(false);
-  const [justApplied, setJustApplied] = useState(false);
-  // บนมือถือย่อแถบเหลือปุ่มสรุปบรรทัดเดียว (เดิมสูง ~250px ค้างบนจอ) แตะเพื่อเปิดแผ่นแก้ไขจากด้านล่าง
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  // ป็อปโอเวอร์ "ปรับความสนใจ" — คุมด้วย state เอง (แทน <details> เดิม) เพื่อให้ปิดได้จริง
-  const [interestOpen, setInterestOpen] = useState(false);
-  const interestRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!interestOpen) return;
-    const onPointer = (e: PointerEvent) => {
-      if (interestRef.current && !interestRef.current.contains(e.target as Node)) {
-        setInterestOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setInterestOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [interestOpen]);
+  const [open, setOpen] = useState(false);
 
   // ครั้งแรกที่ข้อมูลจริงมาถึง ให้คัดลอกเข้าร่างเสมอหนึ่งครั้ง จากนั้นจึงไม่ทับร่างที่ผู้ใช้กำลังแก้อยู่
   useEffect(() => {
@@ -95,21 +73,18 @@ export function DecisionContextBar() {
   const mutation = useMutation({
     mutationFn: (next: UserPreferences) => savePreferences(next, validSlugs),
     onSuccess: async (saved) => {
-      // อัปเดตแคชด้วยค่าที่บันทึกจริงก่อน เพื่อไม่ให้เกิดสถานะ “ยังไม่ได้ใช้” กะพริบ
+      // อัปเดตแคชด้วยค่าที่บันทึกจริงก่อน เพื่อไม่ให้บรรทัดสรุปกะพริบเป็นค่าเก่า
       queryClient.setQueryData(["user-preferences"], saved);
       setDraft(saved);
       dirtyRef.current = false;
-      setShowAll(false); // ใช้ตัวกรองใหม่ → ปิดโหมด "ดูทั้งหมด"
-      setJustApplied(true);
-      setMobileOpen(false);
-      setInterestOpen(false);
+      setShowAll(false); // บันทึกมุมมองใหม่ → ปิดโหมด "ดูทุกเรื่อง"
+      setOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["user-preferences"] });
     },
   });
 
   const apply = () => {
     if (!dirty || mutation.isPending) return;
-    setJustApplied(false);
     mutation.mutate({ ...draft, onboardingCompleted: true });
   };
 
@@ -119,9 +94,6 @@ export function DecisionContextBar() {
     mutation.reset();
   };
 
-  const roleLabel =
-    AUDIENCE_ROLES.find((r) => r.id === draft.audienceRole)?.label ?? "ยังไม่ได้เลือกบทบาท";
-  const districtLabel = draft.preferredDistrict ?? "ทั้งจังหวัด";
   const chosen = draft.preferredSectors;
 
   const toggleSector = (slug: string) => {
@@ -145,245 +117,69 @@ export function DecisionContextBar() {
     });
   };
 
-  // ใช้คำแรกของชื่อบทบาท (ก่อน " / ") ให้บรรทัดสรุปบนมือถือเห็นอำเภอและจำนวนด้านได้ครบ
+  // ใช้คำแรกของชื่อบทบาท (ก่อน " / ") ให้บรรทัดสรุปเห็นอำเภอและจำนวนด้านได้ครบ
   const appliedRole =
     AUDIENCE_ROLES.find((r) => r.id === applied.audienceRole)?.label.split(" / ")[0] ?? "ทุกคน";
   const appliedSummary = `${appliedRole} · ${applied.preferredDistrict ?? "ทั้งจังหวัด"} · ${
     applied.preferredSectors.length > 0 ? `${applied.preferredSectors.length} ด้าน` : "ทุกด้าน"
   }`;
-
-  const buttonLabel = !ready
-    ? "กำลังโหลด…"
-    : mutation.isPending
-    ? "กำลังใช้…"
-    : dirty
-      ? "ใช้ตัวกรองนี้"
-      : "ใช้ตัวกรองแล้ว";
+  // บอกตรง ๆ ว่ากำลังกรองข่าวอยู่ พร้อมปุ่มดูทุกเรื่อง เพื่อไม่ให้ข่าว “หายไป” แบบเงียบ ๆ
+  const filtering = applied.preferredSectors.length > 0;
 
   return (
     <section
-      aria-label="บริบทการอ่าน"
+      aria-label="มุมมองของฉัน"
       className="border-b border-border bg-[color-mix(in_oklab,var(--color-primary)_5%,var(--color-background))]"
     >
-      <form
-        className="mx-auto max-w-7xl px-4 py-1.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          apply();
-        }}
-      >
-        {/* มือถือ: บรรทัดสรุปเดียว แตะแล้วเปิดแผ่นเลือกมุมมองจากด้านล่าง */}
+      <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-1.5">
         <button
           type="button"
-          onClick={() => setMobileOpen(true)}
+          onClick={() => setOpen(true)}
           aria-haspopup="dialog"
-          className="flex min-h-11 w-full items-center gap-2 text-left text-sm lg:hidden"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm"
         >
           <SlidersHorizontal className="h-4 w-4 shrink-0 text-teal" aria-hidden />
           <span className="shrink-0 font-semibold text-muted-foreground">มุมมองของฉัน:</span>
-          <span className="min-w-0 flex-1 truncate font-bold text-foreground">
+          <span className="min-w-0 truncate font-bold text-foreground">
             {ready ? appliedSummary : "กำลังโหลด…"}
           </span>
           <span className="shrink-0 rounded-md border border-border bg-card px-2 py-1 text-xs font-semibold text-teal">
             เปลี่ยน
           </span>
         </button>
-
-        <div className="hidden lg:flex lg:flex-row lg:items-end lg:gap-4">
-          <div className="min-w-0 lg:max-w-sm lg:flex-1">
-            <label
-              htmlFor="context-role"
-              className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
-            >
-              <UserRound className="h-3.5 w-3.5" aria-hidden />
-              กำลังดูในมุม: <span className="truncate text-foreground">{roleLabel}</span>
-            </label>
-            <select
-              id="context-role"
-              disabled={!ready}
-              className="mt-0.5 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-              value={draft.audienceRole ?? ""}
-              onChange={(e) => changeRole(e.target.value)}
-            >
-              <option value="">— เลือกบทบาทของคุณ —</option>
-              {AUDIENCE_ROLES.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="min-w-0 sm:w-64 lg:w-48">
-            <label
-              htmlFor="context-district"
-              className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
-            >
-              <MapPin className="h-3.5 w-3.5" aria-hidden />
-              พื้นที่: <span className="truncate text-foreground">{districtLabel}</span>
-            </label>
-            <select
-              id="context-district"
-              disabled={!ready}
-              className="mt-0.5 min-h-11 w-full rounded-md border border-border bg-card px-2 text-sm font-semibold text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-              value={draft.preferredDistrict ?? ""}
-              onChange={(e) => setDraft({ ...draft, preferredDistrict: e.target.value || null })}
-            >
-              <option value="">ทั้งจังหวัด</option>
-              {KORAT_DISTRICTS.filter((d) => d !== "ทั้งจังหวัด").map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div ref={interestRef} className="relative min-w-0 lg:w-auto lg:shrink-0">
-            <button
-              type="button"
-              onClick={() => setInterestOpen((v) => !v)}
-              aria-expanded={interestOpen}
-              aria-haspopup="dialog"
-              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-teal lg:w-auto"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
-              {ready ? `ปรับความสนใจ (${chosen.length} ด้าน)` : "กำลังโหลดการตั้งค่า…"}
-            </button>
-            {interestOpen && (
-            <div className="mt-2 rounded-md border border-border bg-card p-3 lg:absolute lg:right-0 lg:z-40 lg:w-[32rem] lg:shadow-lg">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-xs font-bold text-foreground">เลือกด้านที่สนใจ</p>
-                <button
-                  type="button"
-                  onClick={() => setInterestOpen(false)}
-                  aria-label="ปิด"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:border-teal hover:text-foreground"
-                >
-                  <X className="h-4 w-4" aria-hidden />
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {sectors.map((s) => {
-                  const active = chosen.includes(s.slug);
-                  return (
-                    <button
-                      key={s.slug}
-                      type="button"
-                      aria-pressed={active}
-                      disabled={!ready}
-                      onClick={() => toggleSector(s.slug)}
-                      className={`min-h-9 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                        active
-                          ? "border-teal bg-teal text-teal-foreground"
-                          : "border-border bg-card text-foreground hover:border-teal"
-                      }`}
-                    >
-                      {s.short ?? s.name}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                เลือกกี่ด้านก็ได้ · เลือกมุมมองด้านบนจะเลือกด้านที่เกี่ยวข้องให้อัตโนมัติ · ต้องกด “ใช้ตัวกรองนี้” จึงจะมีผล
-              </p>
-
-              <div className="mt-3 rounded-md border border-border bg-page p-3 text-xs leading-relaxed text-foreground">
-                <p className="font-bold">ตัวกรองนี้มีผลอย่างไร</p>
-                <ul className="mt-1 list-disc space-y-1 pl-4">
-                  <li>
-                    <span className="font-semibold">บทบาท:</span> จัดลำดับสัญญาณ คำถามตัดสินใจ
-                    และทางลัดให้เหมาะกับงานของคุณ โดยใช้เป็นเกณฑ์รองจากสถานะความเร่งด่วน
-                  </li>
-                  <li>
-                    <span className="font-semibold">พื้นที่:</span>{" "}
-                    ตั้งค่าและเน้นอำเภอที่เลือกในหน้าวิเคราะห์เชิงยุทธศาสตร์และภาพข้อมูลรายอำเภอที่ยืนยันแล้ว
-                    ส่วนเรื่องระดับจังหวัดหรือระดับประเทศยังแสดงตามปกติเมื่อไม่มีข้อมูลระบุอำเภอ
-                  </li>
-                  <li>
-                    <span className="font-semibold">โดเมน:</span> กรองรายการเรื่องใน “หน้าหนึ่ง”
-                    ของฉบับปัจจุบันและสัญญาณตามโดเมนที่เลือก ทั้งนี้สัญญาณสถานะเร่งด่วนของฉบับล่าสุด
-                    อาจยังแสดงอยู่แม้อยู่นอกโดเมนที่เลือก เพื่อไม่ให้พลาดคำเตือนสำคัญ
-                    (ระบบไม่ได้ระบุว่าเป็นการเตือนครอบคลุมทั้งจังหวัด เว้นแต่มีข้อมูลกำกับ)
-                  </li>
-                  <li>
-                    แหล่งข้อมูล วิธีวิเคราะห์ คลังฉบับย้อนหลัง และทะเบียนหลักฐาน
-                    ยังคงแสดงครบถ้วนโดยไม่ถูกกรอง เพื่อความโปร่งใส
-                  </li>
-                </ul>
-              </div>
-            </div>
-            )}
-          </div>
-
-          <div className="flex min-w-0 flex-wrap items-center gap-2 lg:ml-auto lg:shrink-0">
-            <button
-              type="submit"
-              disabled={!dirty || mutation.isPending}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-bold transition-colors ${
-                dirty && !mutation.isPending
-                  ? "bg-primary text-primary-foreground hover:opacity-90"
-                  : "cursor-not-allowed border border-border bg-card text-muted-foreground"
-              }`}
-            >
-              {!dirty && !mutation.isPending && <Check className="h-4 w-4" aria-hidden />}
-              {buttonLabel}
-            </button>
-            {dirty && (
-              <button
-                type="button"
-                onClick={cancel}
-                className="min-h-11 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-foreground"
-              >
-                ยกเลิกการเปลี่ยนแปลง
-              </button>
-            )}
-            {applied.preferredSectors.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setShowAll(!showAll)}
-                aria-pressed={showAll}
-                className={`min-h-11 rounded-md border px-2.5 text-xs font-semibold ${
-                  showAll
-                    ? "border-teal bg-teal text-teal-foreground"
-                    : "border-border bg-card text-foreground hover:border-teal"
-                }`}
-              >
-                {showAll ? "กรองตามมุมมอง" : "ดูทั้งหมด"}
-              </button>
-            )}
-            <span aria-live="polite" className="contents">
-              {mutation.isError ? (
-                <span className="text-xs font-semibold text-risk">
-                  ใช้ตัวกรองไม่สำเร็จ กรุณากดลองใหม่อีกครั้ง
-                </span>
-              ) : dirty ? (
-                <span className="rounded-sm bg-amber-bg px-1.5 py-0.5 text-xs font-semibold text-amber">
-                  มีการเปลี่ยนแปลงที่ยังไม่ได้ใช้
-                </span>
-              ) : justApplied ? (
-                <span className="text-xs font-semibold text-teal">ใช้ตัวกรองแล้ว</span>
-              ) : null}
-            </span>
-          </div>
-        </div>
-      </form>
+        {ready && filtering && (
+          <button
+            type="button"
+            onClick={() => setShowAll(!showAll)}
+            aria-pressed={showAll}
+            className={`hidden min-h-9 shrink-0 rounded-md border px-2.5 text-xs font-semibold sm:inline-flex sm:items-center ${
+              showAll
+                ? "border-teal bg-teal text-teal-foreground"
+                : "border-amber/40 bg-amber-bg text-amber hover:border-amber"
+            }`}
+          >
+            {showAll ? "กลับไปกรองตามมุมมอง" : `กรองอยู่ ${applied.preferredSectors.length} ด้าน · ดูทุกเรื่อง`}
+          </button>
+        )}
+      </div>
 
       <Drawer
-        open={mobileOpen}
+        open={open}
         shouldScaleBackground={false}
-        onOpenChange={(open) => {
+        onOpenChange={(next) => {
           // ปิดแผ่นโดยไม่กดบันทึก = ยกเลิกร่าง เพื่อให้บรรทัดสรุปตรงกับค่าที่ใช้อยู่จริง
-          if (!open && dirty) cancel();
-          setMobileOpen(open);
+          if (!next && dirty) cancel();
+          setOpen(next);
         }}
       >
-        <DrawerContent className="max-h-[88dvh]">
+        {/* จอคอม: แผ่นเดียวกัน จัดกึ่งกลางกว้างพอดีอ่าน */}
+        <DrawerContent className="max-h-[88dvh] sm:mx-auto sm:max-w-2xl">
           <form
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
               if (dirty) apply();
-              else setMobileOpen(false);
+              else setOpen(false);
             }}
           >
             <DrawerHeader className="flex items-center justify-between gap-2 border-b border-border pb-3 text-left">
@@ -403,7 +199,7 @@ export function DecisionContextBar() {
               <fieldset>
                 <legend className="text-sm font-bold text-foreground">ฉันคือ</legend>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  เลือกแล้วระบบเลือกด้านที่เกี่ยวข้องให้อัตโนมัติ ปรับเพิ่มลดได้ด้านล่าง
+                  ใช้จัดลำดับเรื่องให้ตรงงานของคุณ เลือกแล้วระบบเลือกด้านที่เกี่ยวข้องให้อัตโนมัติ
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {AUDIENCE_ROLES.map((r) => {
@@ -455,6 +251,9 @@ export function DecisionContextBar() {
                     {chosen.length > 0 ? `เลือกแล้ว ${chosen.length} ด้าน` : "ไม่เลือก = ทุกด้าน"}
                   </span>
                 </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  หน้าข่าวจะแสดงเฉพาะด้านที่เลือก กด “ดูทุกเรื่อง” ได้ตลอดโดยไม่ลบการตั้งค่า
+                </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {sectors.map((s) => {
                     const active = chosen.includes(s.slug);

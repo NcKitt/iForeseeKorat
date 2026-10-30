@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-const title = "Open Pilot — iForesee KORAT";
+const title = "ช่วงทดลองใช้ฟรี — iForesee KORAT";
 const description =
-  "ระยะ Open Pilot ของ iForesee KORAT เปิดให้อ่านรายงานครบทั้งสามระดับโดยไม่ต้องเข้าสู่ระบบ";
+  "ช่วงทดลองใช้ฟรีของ iForesee KORAT เปิดให้อ่านรายงานครบทั้งสามระดับโดยไม่ต้องเข้าสู่ระบบ";
 
 export const Route = createFileRoute("/login")({
   head: () => ({

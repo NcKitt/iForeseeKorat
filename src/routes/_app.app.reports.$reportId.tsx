@@ -286,7 +286,7 @@ function StoryDetailView({ id }: { id: string }) {
             </div>
             {data.method && (
               <div className="sm:col-span-2">
-                <dt className="text-xs font-semibold text-muted-foreground">วิธีการวิเคราะห์ (Method Card)</dt>
+                <dt className="text-xs font-semibold text-muted-foreground">วิธีวิเคราะห์ที่ใช้</dt>
                 <dd className="text-foreground">
                   {data.method.nameTh} · {data.method.academicMethod} (เวอร์ชัน {data.method.version})
                   <Link
@@ -294,7 +294,7 @@ function StoryDetailView({ id }: { id: string }) {
                     hash={data.method.code}
                     className="ml-2 text-xs text-teal underline underline-offset-2"
                   >
-                    ดู Method Card
+                    ดูวิธีวิเคราะห์
                   </Link>
                 </dd>
               </div>

@@ -13,7 +13,7 @@ import { fetchMethods, type MethodRecord } from "@/lib/stories";
 
 const title = "เราทำงานอย่างไร — iForesee KORAT";
 const description =
-  "Method Cards, Model Cards และการเปิดเผยการใช้ AI พร้อมวิธีทางวิชาการ ชื่ออัลกอริทึม ข้อสมมติ ข้อจำกัด เวอร์ชัน และลิงก์อ้างอิง";
+  "วิธีวิเคราะห์ โมเดล และการใช้ AI ในระบบ พร้อมวิธีทางวิชาการ ชื่ออัลกอริทึม ข้อสมมติ ข้อจำกัด เวอร์ชัน และลิงก์อ้างอิง";
 
 export const Route = createFileRoute("/_app/app/methods")({
   head: () => ({
@@ -144,12 +144,12 @@ function MethodsPage() {
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-bold text-foreground">การเปิดเผยการใช้ AI</h2>
+        <h2 className="text-lg font-bold text-foreground">เราใช้ AI ตรงไหนบ้าง</h2>
         <AiDisclosureCard />
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-bold text-foreground">วิธีวิเคราะห์ที่ใช้ (Method Cards)</h2>
+        <h2 className="text-lg font-bold text-foreground">วิธีวิเคราะห์ที่ใช้</h2>
         {live.length > 0 && (
           <div className="section-tint p-4">
             <label htmlFor="method-search" className="text-xs font-semibold text-muted-foreground">
@@ -166,16 +166,16 @@ function MethodsPage() {
               />
             </div>
             <p aria-live="polite" className="mt-1 text-xs text-muted-foreground">
-              แสดง {filtered.length} จาก {live.length} Method Card
+              แสดง {filtered.length} จาก {live.length} วิธี
             </p>
           </div>
         )}
-        {isLoading && <p className="text-sm text-muted-foreground">กำลังโหลด Method Cards…</p>}
+        {isLoading && <p className="text-sm text-muted-foreground">กำลังโหลดวิธีวิเคราะห์…</p>}
         {error && (
-          <p className="rounded-md bg-risk-bg px-3 py-2 text-sm text-risk">ไม่สามารถโหลด Method Cards ได้</p>
+          <p className="rounded-md bg-risk-bg px-3 py-2 text-sm text-risk">ไม่สามารถโหลดวิธีวิเคราะห์ได้</p>
         )}
         {!isLoading && !error && live.length === 0 && (
-          <NoVerifiedData note="ยังไม่มี Method Card ที่เผยแพร่ในระบบ" />
+          <NoVerifiedData note="ยังไม่มีวิธีวิเคราะห์ที่เผยแพร่ในระบบ" />
         )}
         {filtered.map((m) => (
           <LiveMethodCard key={m.id} m={m} />

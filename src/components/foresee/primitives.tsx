@@ -142,7 +142,7 @@ export function ClaimPopover({ claimId, children }: { claimId: string; children?
           <Row label="ข้อมูล ณ วันที่" value={claim.asOf} />
           <Row label="วันที่เผยแพร่ / ดึงข้อมูล" value={`${claim.publishedAt} / ${claim.retrievedAt}`} />
           <Row label="การแปลงข้อมูล" value={claim.transformation} />
-          {claim.methodId && <Row label="Method Card" value={claim.methodId} />}
+          {claim.methodId && <Row label="วิธีวิเคราะห์" value={claim.methodId} />}
           {claim.modelRunId && <Row label="Model run" value={claim.modelRunId} />}
           {claim.interval && <Row label="ช่วงความไม่แน่นอน" value={claim.interval} />}
           <Row label="ข้อจำกัด" value={claim.limitations} />
@@ -426,11 +426,11 @@ export function TierGate({
 
 /* ---------- WatermarkOverlay ---------- */
 
-export function WatermarkOverlay({ text }: { text: string }) {
+export function WatermarkOverlay({ text, className = "" }: { text: string; className?: string }) {
   return (
     <div
       aria-hidden
-      className="watermark-tile pointer-events-none absolute inset-0 z-0 select-none overflow-hidden"
+      className={`watermark-tile pointer-events-none absolute inset-0 z-0 select-none overflow-hidden ${className}`}
     >
       <div className="flex h-full w-full flex-wrap content-start gap-x-16 gap-y-24 p-10 opacity-[0.05]">
         {Array.from({ length: 24 }).map((_, i) => (

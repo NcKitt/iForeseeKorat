@@ -181,7 +181,7 @@ function StrategicIntelligencePage() {
             to="/app/methods"
             className="text-sm font-semibold text-teal underline underline-offset-4 hover:text-primary"
           >
-            วิธีวิเคราะห์ (Method Cards)
+            วิธีวิเคราะห์ที่ใช้
           </Link>
           <Link
             to="/app/sources"

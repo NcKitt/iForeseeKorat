@@ -40,7 +40,7 @@ function LeadStory({ story }: { story: StoryCard }) {
   const allowed = hasAccess(story.minTier);
 
   return (
-    <article className={`section-tint border-l-4 p-5 sm:p-6 ${sectorGroup(story.sectorSlug).borderL}`}>
+    <article className={`@container section-tint border-l-4 p-5 sm:p-6 ${sectorGroup(story.sectorSlug).borderL}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge className="bg-primary text-primary-foreground">เรื่องเด่น</Badge>
         {isAlert(story) && <StatusPill status={story.statusLevel as "watch" | "urgent"} />}
@@ -54,9 +54,10 @@ function LeadStory({ story }: { story: StoryCard }) {
         )}
       </div>
 
-      <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
+      {/* แบ่งคอลัมน์ตามความกว้างของกล่องเอง (ไม่ใช่จอ) เพราะจอคอมมีเมนูข้างและคอลัมน์ขวากินที่ */}
+      <div className="mt-3 grid gap-4 @xl:grid-cols-[minmax(0,1fr)_14rem]">
         <div className="min-w-0">
-          <h3 className="text-2xl font-bold leading-snug text-foreground lg:text-3xl">{story.headline}</h3>
+          <h3 className="text-2xl font-bold leading-snug text-foreground @2xl:text-3xl">{story.headline}</h3>
           {story.dek && <p className="mt-2 text-base leading-relaxed text-muted-foreground">{story.dek}</p>}
           {story.impactTeaser && (
             <p className="mt-3 text-sm text-foreground">

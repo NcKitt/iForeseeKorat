@@ -696,11 +696,11 @@ export function MethodMetadataVisuals() {
     asOf: c?.asOf ?? null,
 
     claimType: "fact",
-    sourceOwner: "ทะเบียน Method Card ของระบบ iForesee KORAT",
+    sourceOwner: "ทะเบียนวิธีวิเคราะห์ของระบบ iForesee KORAT",
     sourceUrl: null,
     uncertainty: null,
     limitation: "เป็นข้อมูลกำกับเชิงวิธีวิทยา (metadata) ไม่ใช่ผลการวิเคราะห์เศรษฐกิจ",
-    coverageLabel: c ? `Method Card ทั้งหมด ${c.total} รายการ` : null,
+    coverageLabel: c ? `วิธีวิเคราะห์ทั้งหมด ${c.total} วิธี` : null,
   };
 
   const completenessRows = c
@@ -717,7 +717,7 @@ export function MethodMetadataVisuals() {
       {rows.length > 0 && (
         <VerifiedVisualizationFrame
           title="การใช้งานวิธีวิเคราะห์ในเรื่องที่เผยแพร่แล้ว"
-          howToRead="แท่งยาวกว่าหมายถึงมีเรื่องที่อ้างอิง Method Card นั้นมากกว่า"
+          howToRead="แท่งยาวกว่าหมายถึงมีเรื่องที่ใช้วิธีนั้นมากกว่า"
           meta={meta}
         >
           <div style={{ height: Math.max(200, rows.length * 30 + 24) }} className="w-full">
@@ -738,9 +738,9 @@ export function MethodMetadataVisuals() {
 
       {completenessRows.length > 0 && c && (
         <VerifiedVisualizationFrame
-          title="ความสมบูรณ์ของ Method Card"
-          howToRead={`นับจาก Method Card ทั้งหมด ${c.total} รายการว่ามีการบันทึกรายการสำคัญครบกี่รายการ`}
-          meta={{ ...meta, unit: "จำนวน Method Card" }}
+          title="คำอธิบายวิธีวิเคราะห์ครบแค่ไหน"
+          howToRead={`นับจากวิธีวิเคราะห์ทั้งหมด ${c.total} วิธีว่ามีการบันทึกรายการสำคัญครบกี่รายการ`}
+          meta={{ ...meta, unit: "จำนวนวิธี" }}
         >
           <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">

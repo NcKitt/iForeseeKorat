@@ -57,13 +57,15 @@ function useDistrictRanks(districtName: string | null) {
   }, [data, districtName]);
 }
 
-function MyDistrictCard() {
+/** hideWhenEmpty ใช้บนมือถือ: แสดงเฉพาะเมื่อเลือกอำเภอไว้แล้ว */
+export function MyDistrictCard({ hideWhenEmpty = false }: { hideWhenEmpty?: boolean }) {
   const { data: prefs } = usePreferences();
   const district =
     prefs?.preferredDistrict && prefs.preferredDistrict !== "ทั้งจังหวัด" ? prefs.preferredDistrict : null;
   const result = useDistrictRanks(district);
 
   if (!district) {
+    if (hideWhenEmpty) return null;
     return (
       <section aria-labelledby="rail-district" className="surface-panel p-4">
         <h2 id="rail-district" className="flex items-center gap-1.5 text-base font-bold text-foreground">
