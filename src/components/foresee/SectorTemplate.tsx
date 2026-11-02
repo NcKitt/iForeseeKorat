@@ -5,7 +5,7 @@ import { PageHeader, SectionHeading } from "@/components/foresee/primitives";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { SegmentedTabs, TabPanel } from "@/components/foresee/SegmentedTabs";
 import { SectorVisualSection } from "@/components/foresee/VerifiedVisualSections";
-import { StoryRow } from "@/components/foresee/StoryFeed";
+import { DensityToggle, StoryRow } from "@/components/foresee/StoryFeed";
 import { fetchSectorStories, fetchSectors } from "@/lib/stories";
 import { sectorGroup } from "@/lib/sector-groups";
 
@@ -77,6 +77,11 @@ export function SectorTemplate({ slug }: { slug: string }) {
             )}
             {!isLoading && !error && list.length === 0 && (
               <NoVerifiedData note="ยังไม่มีเรื่องจริงที่เผยแพร่แล้วในด้านนี้" />
+            )}
+            {shown.length > 0 && (
+              <div className="mb-2 flex justify-end">
+                <DensityToggle />
+              </div>
             )}
             {shown.length > 0 && (
               <ul className="surface-panel overflow-hidden p-0">

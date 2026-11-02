@@ -6,7 +6,7 @@ import { SuggestInput } from "@/components/foresee/SuggestInput";
 import { PageHeader } from "@/components/foresee/primitives";
 import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { PublicationActivityVisual } from "@/components/foresee/VerifiedVisualSections";
-import { StoryRow } from "@/components/foresee/StoryFeed";
+import { DensityToggle, StoryRow } from "@/components/foresee/StoryFeed";
 import { useScope } from "@/lib/scope";
 import { fetchArchive, fetchSectors, type ArchiveEdition } from "@/lib/stories";
 
@@ -188,6 +188,7 @@ function ArchivePage() {
               ล้างตัวกรอง
             </button>
           )}
+          <DensityToggle className="ml-auto" />
         </div>
       )}
 

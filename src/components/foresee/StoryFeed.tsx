@@ -12,6 +12,7 @@ import { sectorGroup } from "@/lib/sector-groups";
 import { useScope, filterBySectors } from "@/lib/scope";
 import { useDemoTier } from "@/lib/demo-tier";
 import { fetchFrontPage, type StoryCard } from "@/lib/stories";
+import { useStoryDensity } from "@/lib/story-density";
 import { tiers } from "@/lib/foresee-data";
 
 function tierName(id: string) {
@@ -30,6 +31,13 @@ function formatShort(iso: string) {
   const date = d.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
   const time = d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
   return `${date} ${time}`;
+}
+
+/** “รอบเช้า 06:00” / “รอบบ่าย 16:00” — บอกว่าข่าวมาจากฉบับรอบไหน (มีในเวอร์ชันเก่า) */
+export function slotLabel(slot: string) {
+  if (slot.startsWith("06")) return "รอบเช้า 06:00";
+  if (slot.startsWith("16")) return "รอบบ่าย 16:00";
+  return slot ? `รอบ ${slot}` : "";
 }
 
 const isAlert = (s: StoryCard) => s.statusLevel === "watch" || s.statusLevel === "urgent";
@@ -76,7 +84,10 @@ function LeadStory({ story }: { story: StoryCard }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
-        <span>ข้อมูล ณ {formatAsOf(story.asOf)}</span>
+        <span>
+          ข้อมูล ณ {formatAsOf(story.asOf)}
+          {story.slot && ` · ${slotLabel(story.slot)}`}
+        </span>
         <Button asChild size="sm" className="ml-auto min-h-11">
           <Link to="/app/reports/$reportId" params={{ reportId: story.id }}>
             {allowed ? "อ่านเรื่องเต็ม" : "ดูรายละเอียดสิทธิ์"}
@@ -88,15 +99,42 @@ function LeadStory({ story }: { story: StoryCard }) {
   );
 }
 
-/** แถวข่าวแบบกะทัดรัด: ด้าน · เวลา แล้วพาดหัว แตะทั้งแถวเพื่ออ่าน */
-/** แถวข่าวแบบกะทัดรัด ใช้ร่วมกับหน้าคลังและหน้าด้าน (หน้าด้านซ่อนชื่อด้านที่ซ้ำ) */
+/** สลับรายการข่าว “ละเอียด / ย่อ” — ค่าเดียวกันทุกหน้า */
+export function DensityToggle({ className = "" }: { className?: string }) {
+  const { density, setDensity } = useStoryDensity();
+  const opt = (id: "detail" | "compact", label: string) => (
+    <button
+      type="button"
+      aria-pressed={density === id}
+      onClick={() => setDensity(id)}
+      className={`min-h-9 rounded px-3 text-xs font-semibold ${
+        density === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div role="group" aria-label="รูปแบบรายการข่าว" className={`inline-flex shrink-0 rounded-md border border-border bg-card p-0.5 ${className}`}>
+      {opt("detail", "แบบละเอียด")}
+      {opt("compact", "แบบย่อ")}
+    </div>
+  );
+}
+
+/**
+ * แถวข่าว ใช้ร่วมกับหน้าแรก หน้าคลัง และหน้าด้าน (หน้าด้านซ่อนชื่อด้านที่ซ้ำ)
+ * แบบละเอียดเพิ่มความนำ ตัวเลขสำคัญ และกระทบใคร เหมือนการ์ดในเวอร์ชันเก่า แต่ยังแตะทั้งแถวเพื่ออ่านได้
+ */
 export function StoryRow({ story, hideSector = false }: { story: StoryCard; hideSector?: boolean }) {
+  const { density } = useStoryDensity();
+  const detailed = density === "detail";
   return (
     <li className="border-b border-border last:border-b-0">
       <Link
         to="/app/reports/$reportId"
         params={{ reportId: story.id }}
-        className="flex min-h-16 items-center gap-3 px-4 py-3 hover:bg-muted/50"
+        className={`flex min-h-16 gap-3 px-4 py-3 hover:bg-muted/50 ${detailed ? "items-start" : "items-center"}`}
       >
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -105,10 +143,36 @@ export function StoryRow({ story, hideSector = false }: { story: StoryCard; hide
               <SectorTag slug={story.sectorSlug} />
             )}
             <span>{formatShort(story.asOf)}</span>
+            {story.slot && (
+              <span className="rounded-full border border-border px-2 py-0.5">{slotLabel(story.slot)}</span>
+            )}
           </span>
           <span className="mt-1 block font-semibold leading-snug text-foreground">{story.headline}</span>
+          {detailed && (
+            <>
+              {story.dek && (
+                <span className="mt-1 line-clamp-2 block text-sm leading-relaxed text-muted-foreground">
+                  {story.dek}
+                </span>
+              )}
+              {story.keyFigure && (
+                <span className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 text-sm">
+                  <span className="font-bold text-primary">{story.keyFigure}</span>
+                  {story.keyFigureLabel && (
+                    <span className="line-clamp-1 text-xs text-muted-foreground">{story.keyFigureLabel}</span>
+                  )}
+                </span>
+              )}
+              {story.impactTeaser && (
+                <span className="mt-1 line-clamp-2 block text-sm text-foreground">
+                  <span className="font-semibold">กระทบใคร: </span>
+                  {story.impactTeaser}
+                </span>
+              )}
+            </>
+          )}
         </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+        <ChevronRight className={`h-5 w-5 shrink-0 text-muted-foreground ${detailed ? "mt-1" : ""}`} aria-hidden />
       </Link>
     </li>
   );
@@ -215,11 +279,17 @@ export function StoryFeed() {
         <>
           <LeadStory story={lead} />
           {rest.length > 0 && (
-            <ul className="surface-panel overflow-hidden p-0">
-              {rest.map((s) => (
-                <StoryRow key={s.id} story={s} />
-              ))}
-            </ul>
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-foreground">ข่าวอื่น ๆ ({rest.length})</h3>
+                <DensityToggle />
+              </div>
+              <ul className="surface-panel overflow-hidden p-0">
+                {rest.map((s) => (
+                  <StoryRow key={s.id} story={s} />
+                ))}
+              </ul>
+            </div>
           )}
           <Link
             to="/app/archive"

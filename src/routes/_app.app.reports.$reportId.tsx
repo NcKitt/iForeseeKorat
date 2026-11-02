@@ -13,6 +13,7 @@ import { NoVerifiedData } from "@/components/foresee/EmptyState";
 import { ReportEvidenceVisual } from "@/components/foresee/VerifiedVisualSections";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
 import { sectorLabel } from "@/components/foresee/AppliedScopeSummary";
+import { reliabilityLabel, sourceTypeLabel } from "@/lib/source-labels";
 import { SectorTag } from "@/components/foresee/SectorTag";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -364,7 +365,19 @@ function StoryDetailView({ id }: { id: string }) {
   );
 }
 
-/** แหล่งที่มาเป็นการ์ดกดเปิดได้ — ซ่อน URL ดิบ แสดงชื่อ เจ้าของ และวันที่ต้นทาง */
+const thDate = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { dateStyle: "medium" });
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/**
+ * แหล่งที่มาเป็นการ์ดกดเปิดได้ — ชื่อ เจ้าของ ปฐมภูมิ/ทุติยภูมิ ความน่าเชื่อถือ ประเภท
+ * วันที่เผยแพร่/ดึงข้อมูล และโดเมนปลายทาง (รายละเอียดชุดนี้มีในเวอร์ชันเก่า นำกลับมาตาม feedback ทีม)
+ */
 function SourceList({ sources }: { sources: StoryDetail["sources"] }) {
   return (
     <section aria-labelledby="sources-heading" className="space-y-2">
@@ -376,10 +389,15 @@ function SourceList({ sources }: { sources: StoryDetail["sources"] }) {
       ) : (
         <ul className="space-y-2">
           {sources.map((s) => {
-            const meta = [
-              s.owner,
-              s.isPrimary ? "แหล่งต้นทาง" : null,
-              s.publishedAt ? `เผยแพร่ ${new Date(s.publishedAt).toLocaleDateString("th-TH", { dateStyle: "medium" })}` : null,
+            const type = sourceTypeLabel(s.sourceType);
+            const reliability = reliabilityLabel(s.reliability);
+            const who = [s.owner, s.isPrimary ? "ปฐมภูมิ" : "ทุติยภูมิ", type]
+              .filter(Boolean)
+              .join(" · ");
+            const when = [
+              s.publishedAt ? `เผยแพร่ ${thDate(s.publishedAt)}` : null,
+              s.retrievedAt ? `ดึงข้อมูล ${thDate(s.retrievedAt)}` : null,
+              s.url ? hostOf(s.url) : null,
             ]
               .filter(Boolean)
               .join(" · ");
@@ -387,7 +405,15 @@ function SourceList({ sources }: { sources: StoryDetail["sources"] }) {
               <>
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold leading-snug text-foreground">{s.name}</span>
-                  {meta && <span className="mt-0.5 block text-xs text-muted-foreground">{meta}</span>}
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span>{who}</span>
+                    {reliability && (
+                      <span className="rounded-full bg-success-bg px-2 py-0.5 font-semibold text-success">
+                        ความน่าเชื่อถือ{reliability}
+                      </span>
+                    )}
+                  </span>
+                  {when && <span className="mt-0.5 block break-all text-xs text-muted-foreground">{when}</span>}
                 </span>
                 {s.url && <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />}
               </>

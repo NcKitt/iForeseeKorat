@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/foresee/primitives";
 import { DataOriginBadge } from "@/components/foresee/DataStatusPanel";
 import { SourceRegisterVisuals } from "@/components/foresee/VerifiedVisualSections";
 import { fetchSources, type SourceRecordRow } from "@/lib/stories";
+import { reliabilityLabel, sourceTypeLabel } from "@/lib/source-labels";
 
 const title = "แหล่งข้อมูล — iForesee KORAT";
 const description =
@@ -110,13 +111,13 @@ function SourceItem({ s }: { s: SourceRecordRow }) {
             {s.sourceType && (
               <div>
                 <dt className="inline">ประเภท: </dt>
-                <dd className="inline">{s.sourceType}</dd>
+                <dd className="inline">{sourceTypeLabel(s.sourceType) ?? s.sourceType}</dd>
               </div>
             )}
             {s.reliability && (
               <div>
                 <dt className="inline">ความน่าเชื่อถือ: </dt>
-                <dd className="inline">{s.reliability}</dd>
+                <dd className="inline">{reliabilityLabel(s.reliability, true) ?? s.reliability}</dd>
               </div>
             )}
             <div>
