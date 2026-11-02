@@ -12,4 +12,7 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // เซิร์ฟเวอร์จริงเสิร์ฟ 2 เวอร์ชันคู่กันใต้ /new และ /old (ตั้ง IFORESEE_BASE ตอน build)
+  // ไม่ตั้งค่า = "/" ตามเดิม เพื่อให้ Lovable และ dev ปกติไม่เปลี่ยน
+  vite: { base: process.env.IFORESEE_BASE || "/" },
 });
