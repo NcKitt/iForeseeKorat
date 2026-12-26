@@ -6,6 +6,7 @@ import express from "express";
 import mysql from "mysql2/promise";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
+import { registerV3 } from "./v3.js";
 
 // Minimal .env loader (no dependency). Secrets live in server-only .env, never in git.
 try {
@@ -1053,6 +1054,9 @@ app.post("/api/feedback", express.json({ limit: "64kb" }), wrap(async (req, res)
     [randomUUID(), message, page, role, contact, context, ua]);
   ok(res, { ok: true });
 }));
+
+// ---- iForesee V3 (/v3/ site): bulletins, monthly series, run history
+registerV3(app, { express, q, writer, wrap, checkIngestAuth });
 
 app.use((_req, res) => res.status(404).json({ error: "not_found" }));
 

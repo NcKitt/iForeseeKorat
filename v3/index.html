@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>iForesee V3 | Korat Intelligence</title>
+<meta name="description" content="สถานการณ์นครราชสีมาจากประกาศสาธารณะ 10 บทบาท ชุดข้อมูลรายเดือน และคุณภาพแหล่งข้อมูล">
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="v3.css?v=__V__">
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+<div class="brand"><div class="logo" aria-hidden="true">iF</div><div><strong>iForesee V3</strong><small>KORAT INTELLIGENCE</small></div></div>
+<nav class="nav" aria-label="เมนูหลัก">
+<button class="active" data-view="overview"><span class="icon">◫</span> ภาพรวมวันนี้</button>
+<button data-view="roles"><span class="icon">▦</span> 10 บทบาท</button>
+<button data-view="bulletins"><span class="icon">☷</span> ประกาศและหลักฐาน</button>
+<button data-view="series"><span class="icon">↗</span> ข้อมูลรายเดือน</button>
+<button data-view="history"><span class="icon">◷</span> ประวัติการประมวลผล</button>
+<button data-view="sources"><span class="icon">◎</span> แหล่งข้อมูลและคุณภาพ</button>
+</nav>
+<div class="side-foot"><b>ข้อมูลสด</b><br>อัปเดตฐานล่าสุด<br><span id="side-at"></span><br>ดึงจากฐาน iForesee ทุกครั้งที่เปิดหน้า</div>
+</aside>
+<main class="main">
+<header class="topbar"><div class="crumb" id="crumb">ภาพรวมวันนี้</div><div class="right"><span class="pill neutral" id="live-pill">● กำลังโหลด</span><button class="btn small" id="print">พิมพ์ / PDF</button><button class="btn small" id="export">ส่งออก JSON</button></div></header>
+<div class="content">
+<div id="boot" class="boot" role="status" aria-live="polite"><div class="boot-box"><strong id="boot-title">กำลังโหลดข้อมูล…</strong><p id="boot-msg" class="sub"></p><button class="btn small" id="boot-retry" hidden>ลองอีกครั้ง</button></div></div>
+<section id="overview" class="view active" aria-label="ภาพรวม">
+<div class="hero"><div><h1>สถานการณ์นครราชสีมา</h1><p class="sub" id="overview-sub"></p></div><div class="hero-right"><strong id="overview-date"></strong><div><span class="pill good" id="overview-confirm"></span></div></div></div>
+<div class="banner"><span class="big" aria-hidden="true">!</span><div><strong>ข้อมูลบางแหล่งยังตรวจสอบไม่ครบ</strong><div style="font-size:13px" id="coverage-warning"></div></div></div>
+<div class="gr kpis" id="kpis"></div>
+<div class="gr sections">
+<div class="card"><div class="section-head"><h2>ประเด็นสำคัญที่ควรติดตาม</h2><button class="btn small" data-jump="bulletins">ประกาศทั้งหมด</button></div><div class="focus-list" id="focus-list"></div></div>
+<div class="card"><div class="section-head"><h2>รายการสำคัญตามบทบาท</h2><button class="btn small" data-jump="roles">รายละเอียด</button></div><div id="rolebars"></div><div class="small-note">รายการเดียวกันอาจเกี่ยวข้องมากกว่า 1 บทบาท จึงไม่ควรรวมเป็นจำนวนประกาศใหม่</div></div>
+</div>
+<div class="gr sections">
+<div class="card"><div class="section-head"><h2>คุณภาพการพยากรณ์รายเดือน</h2><button class="btn small" data-jump="series">เปิดชุดข้อมูล</button></div><div id="model-stats"></div><p class="small-note">ยึดผลเกณฑ์แบบจำลองที่ iForesee บันทึกไว้ ไม่สร้างค่าพยากรณ์ใหม่จากไฟล์นี้</p></div>
+<div class="card"><div class="section-head"><h2>ความครอบคลุมของฐานข้อมูล</h2></div><div id="windows"></div><div class="small-note">จำนวนสะสมย้อนหลังตามช่วงเวลาที่ระบบรายงาน ไม่ใช่จำนวนเหตุที่เกิดขึ้นจริงครบทุกแห่ง</div></div>
+</div>
+<div class="card"><div class="section-head"><h2>การบันทึกรอบวันนี้</h2><button class="btn small" data-jump="history">ดูประวัติทั้งหมด</button></div><div id="today-runs"></div></div>
+</section>
+<section id="roles" class="view" aria-label="สิบกลุ่มบทบาท">
+<div class="hero"><div><h1>มุมมองตาม 10 บทบาท</h1><p class="sub">ประเด็นที่ระบบจัดลำดับ พร้อมรายการต้นทางที่เกี่ยวข้อง</p></div></div>
+<div class="gr rolecards" id="rolecards"></div>
+<div id="role-detail" class="status-section scroll-target"></div>
+</section>
+<section id="bulletins" class="view" aria-label="ประกาศและหลักฐาน">
+<div class="hero"><div><h1>ประกาศและหลักฐาน</h1><p class="sub" id="bulletin-sub"></p></div><button class="btn" id="bulletin-csv">ส่งออกผลค้นหา CSV</button></div>
+<div class="toolbar" id="bulletin-tools">
+<input id="search" type="search" placeholder="ค้นหาชื่อประกาศ หน่วยงาน รหัส พื้นที่" aria-label="ค้นหาประกาศ">
+<select id="filter-role" aria-label="บทบาท"><option value="">ทุกบทบาท</option></select>
+<select id="filter-topic" aria-label="หมวด"><option value="">ทุกหมวด</option></select>
+<select id="filter-area" aria-label="อำเภอ"><option value="">ทุกพื้นที่</option></select>
+<select id="filter-status" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option>ประกาศ</option><option>แก้ไข</option><option>ยกเลิก</option><option>ย้อนหลัง</option></select>
+<select id="filter-time" aria-label="ช่วงเวลา"><option value="all">ทุกช่วงเวลา</option><option value="active">มีผล ณ วันสรุป</option><option value="today">วันที่อ้างอิงวันนี้</option><option value="near">สิ้นกำหนดใน 7 วัน</option><option value="future">มีกำหนดเริ่มในอนาคต</option><option value="past">สิ้นผล / ย้อนหลัง</option></select>
+<select id="sort-b" aria-label="จัดเรียง"><option value="new">วันที่ล่าสุดก่อน</option><option value="end">วันสิ้นผลใกล้สุด</option><option value="title">ชื่อประกาศ</option></select>
+<button class="btn small" id="reset-b">ล้างตัวกรอง</button>
+</div>
+<div id="b-count" class="count" aria-live="polite"></div><div id="b-list" class="list"></div><div class="pager" id="b-pager"></div>
+</section>
+<section id="series" class="view" aria-label="ข้อมูลรายเดือน">
+<div class="hero"><div><h1>ชุดข้อมูลรายเดือน</h1><p class="sub" id="series-sub"></p></div><button class="btn" id="all-series-csv">CSV ทุกชุด</button></div>
+<div class="toolbar"><input id="series-search" type="search" placeholder="ค้นหาชุดข้อมูล เช่น ผักสด น้ำฝน ท่องเที่ยว" aria-label="ค้นหาชุดข้อมูล"><select id="series-role" aria-label="บทบาทของชุดข้อมูล"><option value="">ทุกบทบาท</option></select><select id="series-filter" aria-label="สถานะการพยากรณ์"><option value="">ทุกผลทดสอบ</option><option value="estimate">ผ่านเกณฑ์</option><option value="stale">ข้อมูลยังไม่ทันสมัย</option><option value="baseline">ไม่ผ่านแบบจำลองพื้นฐาน</option><option value="short">ประวัติสั้นเกินไป</option><option value="unknown">ไม่ทราบผล</option></select></div>
+<div class="split"><div><div class="count" id="s-count"></div><div class="card series-picker" id="series-list"></div></div><div id="series-detail" class="card"></div></div>
+</section>
+<section id="history" class="view" aria-label="ประวัติรอบ">
+<div class="hero"><div><h1>ประวัติการประมวลผล</h1><p class="sub" id="history-sub"></p></div><button class="btn" id="history-csv">ส่งออก CSV</button></div>
+<div class="toolbar"><input id="h-search" type="search" placeholder="ค้นหาวันที่ รอบ หรือหน่วยงาน" aria-label="ค้นหาประวัติ"><select id="h-date" aria-label="วันที่"><option value="">ทุกวันที่มีข้อมูล</option></select><select id="h-slot" aria-label="รอบ"><option value="">ทุกรอบ</option></select><select id="h-quality" aria-label="ความครบถ้วน"><option value="">ทุกสถานะ</option><option value="partial">ข้อมูลบางส่วน</option><option value="complete">ครบตามระบบ</option></select></div>
+<div class="card"><div class="count" id="h-count"></div><div id="history-list"></div><div class="pager" id="h-pager"></div></div>
+</section>
+<section id="sources" class="view" aria-label="แหล่งข้อมูล">
+<div class="hero"><div><h1>แหล่งข้อมูลและคุณภาพ</h1><p class="sub">แยกหลักฐานที่ระบบตรวจสำเร็จออกจากข้อจำกัดและรอบเฉพาะด้าน</p></div></div>
+<div class="coverage">
+<div class="card"><div class="section-head"><h2>การตรวจประกาศรอบรวม</h2><span class="pill good" id="sources-count"></span></div><p class="small-note" id="sources-at"></p><ul class="source-list" id="sources-list"></ul></div>
+<div class="card"><div class="section-head"><h2>แหล่งที่ยังตรวจไม่ครบ</h2><span class="pill warn" id="fail-count"></span></div><ul class="source-list" id="fail-list"></ul><div class="banner" style="margin-top:16px;margin-bottom:0">ไม่ตีความความล้มเหลวในการเข้าถึงเป็นการยืนยันว่าไม่มีเหตุการณ์</div><div class="rule"><h3>ข้อจำกัดจากรอบพยากรณ์ 07:00</h3><ul id="forecast-fails" class="source-list"></ul></div></div>
+</div>
+<div class="card status-section"><div class="section-head"><h2>ข้อมูลการตรวจเฉพาะด้าน (focus)</h2><span class="pill neutral" id="focus-meta"></span></div><p class="small-note" id="focus-at"></p><div class="coverage"><div><h3>ลิงก์ที่ตรวจได้</h3><ul class="source-list" id="focus-sources"></ul></div><div><h3>ข้อจำกัด</h3><ul class="source-list" id="focus-fail"></ul></div></div></div>
+<div class="card status-section"><div class="section-head"><h2>ขอบเขตข้อมูลและคู่มือรอบงาน</h2></div><p>หน้านี้แสดงข้อมูลประกาศสาธารณะ ชุดตัวเลขรายเดือน และผลประมวลผลของ iForesee V3 จากฐานข้อมูลของระบบ ซึ่งอัปเดตทุกรอบตามคู่มือด้านล่าง ลิงก์ต้นฉบับพาไปยังเว็บไซต์ของหน่วยงานโดยตรง หน้านี้ไม่มีการเข้าสู่ระบบและไม่เก็บข้อมูลบัญชีผู้ใช้</p><div class="meta-grid rule" id="meta-export"></div><div class="table-wrap full rule"><table><thead><tr><th>รอบ (เวลาไทย)</th><th>ภารกิจตามคู่มือ</th></tr></thead><tbody id="guide-table"></tbody></table></div></div>
+</section>
+<footer class="footer">iForesee V3 • Nakhon Ratchasima • ข้อมูล ณ <span id="footer-date"></span> • ตรวจสอบต้นทางก่อนนำข้อมูลไปใช้ตัดสินใจ</footer>
+</div>
+</main>
+</div>
+<dialog id="detail" class="dialog"><div class="dialog-head"><strong>หลักฐานประกาศ</strong><div class="field-row"><div class="lang-switch" id="lang-switch" aria-label="ภาษารายละเอียด"><button data-lang="th" class="active">TH</button><button data-lang="en">EN</button><button data-lang="zh">中文</button></div><button class="btn small" id="close-detail" aria-label="ปิด">ปิด ×</button></div></div><div class="dialog-body" id="detail-body"></div></dialog>
+<script src="v3.js?v=__V__" defer></script>
+</body>
+</html>
